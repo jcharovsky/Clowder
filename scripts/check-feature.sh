@@ -322,22 +322,13 @@ case "$gate" in
   *) add_error "unknown gate: $gate" ;;
 esac
 
-receipt_parent=""
+receipt_binding=""
 if [[ -n "$receipt_path" && "$gate" != "ready-for-merge" ]]; then
   add_error "Ready for Merge receipts require --gate ready-for-merge"
 elif [[ -n "$receipt_path" ]]; then
-  receipt_parent="$(dirname -- "$receipt_path")"
-  receipt_name="$(basename -- "$receipt_path")"
-  if [[ ! -d "$receipt_parent" ]]; then
-    add_error "receipt parent directory does not exist: $receipt_parent"
-  elif [[ -e "$receipt_path" || -L "$receipt_path" ]]; then
-    add_error "receipt path already exists: $receipt_path"
-  else
-    receipt_parent="$(cd -- "$receipt_parent" && pwd -P)"
-    receipt_path="$receipt_parent/$receipt_name"
-    case "$receipt_path" in
-      "$repo_path"|"$repo_path"/*) add_error "receipt path must be outside the product repository" ;;
-    esac
+  if ! receipt_binding="$(python3 "$(clowder_root)/scripts/receipt-publication.py" prepare "$repo_path" "$receipt_path" 2>&1)"; then
+    add_error "$receipt_binding"
+    receipt_binding=""
   fi
 fi
 
@@ -365,7 +356,7 @@ if [[ -n "$receipt_path" && ${#errors[@]} -eq 0 ]]; then
       checks = Array(data.dig("quality", "required-checks")).map { |name| {"name" => name, "result" => "passed"} }
       puts JSON.generate(checks)
     ' "$config")"
-    receipt_tmp="$(mktemp "$receipt_parent/.clowder-ready-for-merge.XXXXXX")"
+    receipt_tmp="$(mktemp "/tmp/clowder-ready-for-merge.XXXXXX")"
     trap 'rm -f -- "$receipt_tmp"' EXIT
     jq -n \
       --arg generated_at "$generated_at" \
@@ -395,7 +386,7 @@ if [[ -n "$receipt_path" && ${#errors[@]} -eq 0 ]]; then
       } + (if $tracker_provider == "jira" then {"jira-feature": $tracker_id} else {} end)' > "$receipt_tmp"
     if ! node "$(clowder_root)/scripts/validate-schema.mjs" "$(clowder_root)/schemas/ready-for-merge-receipt.schema.json" "$receipt_tmp" >/dev/null; then
       add_error "Ready for Merge receipt schema validation failed"
-    elif ! ln -- "$receipt_tmp" "$receipt_path"; then
+    elif ! python3 "$(clowder_root)/scripts/receipt-publication.py" publish-binding "$receipt_binding" "$receipt_tmp"; then
       add_error "Ready for Merge receipt path became unavailable"
     else
       receipt_written="$receipt_path"

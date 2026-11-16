@@ -33,6 +33,8 @@ for markdown_file in "$ROOT"/*.md "$DEV_ROOT"/*.md "$ROOT"/templates/*.md "$ROOT
   [[ -s "$markdown_file" ]] || { printf 'empty Markdown file: %s\n' "$markdown_file" >&2; exit 1; }
 done
 
+python3 "$ROOT/scripts/receipt-publication.py" --check
+
 for command_name in node shellcheck bats; do
   command -v "$command_name" >/dev/null 2>&1 || { printf 'required validation command is unavailable: %s\n' "$command_name" >&2; exit 1; }
 done

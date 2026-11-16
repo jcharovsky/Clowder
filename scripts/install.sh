@@ -34,9 +34,10 @@ done
 
 [[ -n "$codex_home" ]] || { usage >&2; exit 2; }
 [[ "$codex_home" = /* ]] || { printf '%s\n' '--codex-home must be an absolute path' >&2; exit 2; }
-for command_name in node npm jq ruby; do
+for command_name in node npm jq ruby python3; do
   command -v "$command_name" >/dev/null 2>&1 || { printf 'required command is unavailable: %s\n' "$command_name" >&2; exit 1; }
 done
+python3 "$ROOT/scripts/receipt-publication.py" --check
 if ! command -v shasum >/dev/null 2>&1 && ! command -v sha256sum >/dev/null 2>&1; then
   printf '%s\n' 'required SHA-256 utility is unavailable: shasum or sha256sum' >&2
   exit 1

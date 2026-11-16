@@ -452,4 +452,23 @@ assert_contains "$closure_output" '"ok": true'
 [[ "$(jq -r '.fields.labels | join(",")' "$mock_state_dir/FIX-20.json")" == Complete ]] || fail 'valid Feature closure did not update the Lifecycle Phase label'
 [[ "$(jq -r '.mode' "$closure_receipt")" == applied ]] || fail 'valid Feature closure has the wrong receipt mode'
 
+reset_jira
+race_parent="$fixture_root/publication"
+race_inside="$repo/redirected"
+mkdir -p "$race_parent" "$race_inside"
+write_request "$request" 'FIX-20-publication-race'
+if env "${mutation_env[@]}" CLOWDER_TEST_RECEIPT_PARENT="$race_parent" CLOWDER_TEST_RECEIPT_INSIDE="$race_inside" \
+  "$ROOT/scripts/jira-mutate.sh" --repo "$repo" --request "$request" --receipt "$race_parent/receipt.json" --json > "$fixture_root/race.log" 2>&1; then
+  fail 'Jira receipt publication followed a replaced directory'
+fi
+[[ -L "$race_parent" && ! -e "$race_inside/receipt.json" ]] || fail 'Jira publication escaped into consumer'
+[[ "$(jq 'length' "$mock_comments")" == 2 ]] || fail 'race fixture did not reach durable completion'
+rm -- "$race_parent"
+mv -- "$race_parent-original" "$race_parent"
+race_retry="$(env "${mutation_env[@]}" "$ROOT/scripts/jira-mutate.sh" --repo "$repo" --request "$request" --receipt "$race_parent/retry.json" --json)"
+assert_contains "$race_retry" '"ok": true'
+[[ "$(jq -r '.mode' "$race_parent/retry.json")" == replayed ]] || fail 'publication retry did not replay'
+[[ "$(jq 'length' "$mock_comments")" == 2 ]] || fail 'publication retry duplicated durable comments'
+[[ "$(grep -c '^jira workitem transition ' "$mock_log")" == 1 ]] || fail 'publication retry duplicated transition'
+
 printf '%s\n' 'jira mutation tests passed'

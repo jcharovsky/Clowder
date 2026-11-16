@@ -14,7 +14,7 @@ The current implementation provides the project contract, role definitions, arti
 
 ## Install Clowder
 
-Install **Node.js** before installing Clowder.
+Install **Node.js** and Python 3.11 or newer before installing Clowder. Receipt publication requires POSIX directory descriptors, no-follow opens, and exclusive hard links. Installation and doctor check these capabilities and reject unsupported runtimes. See [receipt publication](dev/linear-compatibility/RECEIPT_PUBLICATION.md) for filesystem guarantees.
 
 Install the **pinned Node.js runtime dependencies**, 5 role definitions, 3 native Clowder skills, and 16 bundled upstream skills into the user Codex directory, after reviewing the proposed changes:
 

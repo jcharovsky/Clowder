@@ -278,9 +278,13 @@ for skill in orchestrate-feature verify-feature clowder-help; do
   fi
 done
 
-for command_name in git ruby jq node; do
+for command_name in git ruby jq node python3; do
   command -v "$command_name" >/dev/null 2>&1 || errors+=("required command unavailable: $command_name")
 done
+
+if ! python3 "$(clowder_root)/scripts/receipt-publication.py" --check >/dev/null 2>&1; then
+  errors+=("receipt publication requires Python 3.11+ with POSIX dir_fd, O_NOFOLLOW and O_DIRECTORY")
+fi
 
 if [[ "$offline" == true ]]; then
   if [[ "${tracker_provider_value:-jira}" == linear && "${linear_integration_value:-}" == mcp ]]; then

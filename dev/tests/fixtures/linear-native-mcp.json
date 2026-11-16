@@ -67,5 +67,23 @@
       }
     ],
     "hasNextPage": false
+  },
+  "get_issue_child": {
+    "id": "TEAM-2",
+    "uuid": "00000000-0000-4000-8000-000000001002",
+    "title": "Disposable protocol fixture",
+    "description": "Disposable protocol fixture.",
+    "status": "Todo",
+    "labels": [
+      "Intake",
+      "Clowder Subfeature"
+    ],
+    "teamId": "00000000-0000-4000-8000-000000000001",
+    "projectId": "00000000-0000-4000-8000-000000000002",
+    "parentId": "TEAM-1",
+    "projectMilestone": {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Epic"
+    }
   }
 }

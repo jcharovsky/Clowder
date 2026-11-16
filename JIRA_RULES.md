@@ -142,7 +142,7 @@ Every request carries a stable mutation ID, actor, exact expected state, reason,
 
 Creation embeds a request-digest-bound recovery marker in the Jira description. An ignored recovery journal under `.clowder/runtime/jira-creation/`, keyed by mutation ID, retains the created Jira key and prevents an ambiguous failed create call from being repeated before Jira search indexing completes. Linked-parent replacement deletes the verified source link before creating the verified target link. A retry safely resumes from the temporary no-parent state. Summary and description edits accept only the declared source or target value during recovery.
 
-Retries with the same mutation ID and request digest are safe. Reusing a mutation ID with different content, stale source state, unauthorized actor, hierarchy defect, or ambiguous partial state is rejected. A failed or ambiguous operation creates no success receipt.
+Retries with the same mutation ID and request digest are safe. Reusing a mutation ID with different content, stale source state, unauthorized actor, hierarchy defect, or ambiguous partial state is rejected. A failed or ambiguous operation creates no success receipt. All Jira mutation paths use the [shared external receipt publisher](dev/linear-compatibility/RECEIPT_PUBLICATION.md), which rejects replaced receipt ancestors and occupied file, directory, or symlink leaves. Publication failure preserves durable records for the identical mutation ID and digest retry.
 
 For direct Feature closure, the wrapper also rereads every linked Subfeature and Bug. It verifies Status `Done`, Lifecycle Phase `Complete`, the direct Stage Parent, the linked parent, type, direction, and cardinality before recording intent.
 

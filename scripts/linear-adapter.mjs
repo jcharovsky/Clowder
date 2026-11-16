@@ -9,12 +9,14 @@ import {promisify} from 'node:util';
 import Ajv2020 from 'ajv/dist/2020.js';
 import YAML from 'yaml';
 import {callLinearTool} from './linear-mcp.mjs';
+import {prepareReceipt,publishReceipt} from './linear-receipt.mjs';
 
 export const STATUSES = ['To Do','Product Manager','Architect','Developer','Tester','Reviewer','Done'];
 export const PHASES = ['Intake','Discovery','Feature-Definition','PRD','Design','Test-Planning','Ready-for-Development','Orchestration','Development','Developer-Verification','Testing','Review','Remediation','Ready-for-Merge','Production','Complete','Needs-Information','Rejected'];
 const TYPES = ['Feature','Subfeature','Bug'];
 const FIELDS = ['id','uuid','title','description','projectMilestone','status','labels','teamId','projectId','parentId'];
 const run = promisify(execFile);
+const publicID = value => typeof value === 'string' && /^[A-Z][A-Z0-9]*-[0-9]+$/.test(value);
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const equal = (a,b) => canonical(a) === canonical(b);
@@ -94,12 +96,13 @@ export class LinearAdapter {
     for(const m of milestones)check(uuid(m.id)&&(!m.projectId||m.projectId===project.id),'milestone project drift');
     this.scope={team,project,statuses,phases,types,labels,milestones,phaseGroup,typeGroup};return structuredClone(this.scope);
   }
-  normalize(raw) {
+  async normalize(raw,{ancestors=[]}={}) {
     const s=this.scope;
     check(object(raw)&&uuid(raw.uuid)&&typeof raw.id==='string'&&/^[A-Z][A-Z0-9]*-[0-9]+$/.test(raw.id),'malformed issue identity');
     check(raw.teamId===s.team.id&&raw.projectId===s.project.id,'issue team or project drift');
     check(typeof raw.title==='string'&&raw.title&&typeof raw.description==='string'&&Array.isArray(raw.labels),'malformed issue content');
-    check(raw.parentId===null||uuid(raw.parentId),'malformed native parent');
+    check(raw.parentId===null||uuid(raw.parentId)||publicID(raw.parentId),'malformed native parent');
+    check(!ancestors.includes(raw.uuid)&&ancestors.length<3,'cyclic or excessive native hierarchy');
     const milestone=object(raw.projectMilestone)?raw.projectMilestone.id:raw.projectMilestone;
     check(uuid(milestone)&&s.milestones.some(m=>m.id===milestone),'missing or out-of-project milestone');
     check(STATUSES.includes(raw.status),'noncanonical issue status');
@@ -114,20 +117,21 @@ export class LinearAdapter {
     check(markers.length<=1&&markers.every(line=>/^CLOWDER_LINEAR_CREATION v1 id=[A-Za-z0-9][A-Za-z0-9._:-]{0,127} sha256=[a-f0-9]{64}$/.test(line)),'invalid creation marker');
     const description=markers.length?raw.description.slice(0,raw.description.lastIndexOf('\n\n'+markers[0])):raw.description;
     check(!markers.length||raw.description.endsWith('\n\n'+markers[0]),'creation marker position changed');
-    return {id:raw.uuid,identifier:raw.id,'work-type':canonicalType,project:s.project.id,team:s.team.id,milestone,parent:raw.parentId,status:raw.status,'lifecycle-phase':phase.name,summary:raw.title,description,labels:labels.map(l=>l.id).sort()};
-  }
-  async readItem(reference,{lineage=true,ancestors=[]}={}) {
-    if(!this.scope)await this.discoverScope();
-    const item=this.normalize(await this.tool('get_issue',{id:reference,fields:FIELDS}));
-    check([item.id,item.identifier].includes(reference),'issue resolution drift');
-    check(!ancestors.includes(item.id)&&ancestors.length<3,'cyclic or excessive native hierarchy');
-    if(lineage)await this.validateHierarchy(item,ancestors);
+    const parent=raw.parentId===null?null:await this.readItem(raw.parentId,{ancestors:[...ancestors,raw.uuid]});
+    const item={id:raw.uuid,identifier:raw.id,'work-type':canonicalType,project:s.project.id,team:s.team.id,milestone,parent:parent?.id??null,status:raw.status,'lifecycle-phase':phase.name,summary:raw.title,description,labels:labels.map(l=>l.id).sort()};
+    await this.validateHierarchy(item,ancestors,parent);
     return item;
   }
-  async validateHierarchy(item,ancestors=[]) {
+  async readItem(reference,{ancestors=[]}={}) {
+    if(!this.scope)await this.discoverScope();
+    const raw=await this.tool('get_issue',{id:reference,fields:FIELDS});
+    check(object(raw)&&[raw.uuid,raw.id].includes(reference),'issue resolution drift');
+    return this.normalize(raw,{ancestors});
+  }
+  async validateHierarchy(item,ancestors=[],resolvedParent=null) {
     if(item['work-type']==='Feature') {check(item.parent===null,'Feature must be top level');return;}
     check(uuid(item.parent),'child requires exactly one native parent');
-    const parent=await this.readItem(item.parent,{ancestors:[...ancestors,item.id??'request-target']});
+    const parent=resolvedParent??await this.readItem(item.parent,{ancestors:[...ancestors,item.id??'request-target']});
     check(parent['work-type']===(item['work-type']==='Bug'?'Subfeature':'Feature'),'invalid native hierarchy, Bug requires Subfeature');
     check(parent.project===item.project&&parent.team===item.team&&parent.milestone===item.milestone,'parent scope or milestone mismatch');
   }
@@ -179,7 +183,7 @@ export class LinearAdapter {
   }
   async mutate(request,{receiptPath}={}) {
     // Validate paths before any external calls or writes.
-    const receipt=await externalPath(this.repo,receiptPath,false);
+    const receipt=await prepareReceipt(this.repo,receiptPath);
     await this.discoverScope();await this.validateRequest(request);
     const runtime=await runtimeDirectory(this.repo);
     const lock=path.join(runtime,'lock');
@@ -203,7 +207,7 @@ export class LinearAdapter {
         check(typeof raw.description==='string','malformed creation search result');
         const markers=raw.description.split('\n').filter(line=>line.startsWith(prefix));
         for(const marker of markers)check(marker===creation,'creation ID has conflicting digest');
-        if(markers.length) {check(markers.length===1,'duplicate creation marker');matches.push(this.normalize(raw));}
+        if(markers.length) {check(markers.length===1,'duplicate creation marker');matches.push(await this.normalize(raw));}
       }
       check(matches.length<=1,'duplicate creation markers require reconciliation');
       if(journal.issue) {
@@ -266,7 +270,7 @@ export class LinearAdapter {
       check(matches.length===1&&matches[0].body===`CLOWDER_LINEAR_COMMENT v1 id=${r['mutation-id']} sha256=${digest}\n${r.body}`,'completed user comment drift');
     }
     const receipt={'schema-version':1,kind:'clowder-linear-mutation-receipt',provider:'linear',result:'passed','mutation-id':r['mutation-id'],'request-digest':digest,operation:r.operation,actor:r.actor,item:{id:item.id,identifier:item.identifier},source:r.expected?redactState(r.expected):null,target:redactState(r.target),reason:r.reason,evidence:r.evidence,'next-action':r['next-action'],records:{intent:finalRecords.intent.id,completion:finalRecords.completion.id},mode,'generated-at':new Date().toISOString()};
-    await validateSchema('linear-mutation-receipt',receipt);await durableJSON(receiptPath,receipt,true);return receipt;
+    await validateSchema('linear-mutation-receipt',receipt);await publishReceipt(receiptPath,receipt);return receipt;
   }
   async saveIssue(args) {
     const result=await this.tool('save_issue',args);
@@ -297,7 +301,7 @@ export class LinearAdapter {
     const to=r.target,args={id:item.id};
     if(r.operation==='edit') {
       const raw=await this.tool('get_issue',{id:item.id,fields:FIELDS});
-      check(equal(stateOf(this.normalize(raw)),stateOf(item)),'content changed before edit');
+      check(equal(stateOf(await this.normalize(raw)),stateOf(item)),'content changed before edit');
       const marker=raw.description.split('\n').find(l=>l.startsWith('CLOWDER_LINEAR_CREATION '));
       args.title=to.summary;args.description=to.description+(marker?'\n\n'+marker:'');
     } else if(r.operation==='relationship')args.parentId=to.parent;

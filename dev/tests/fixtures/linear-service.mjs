@@ -39,5 +39,6 @@ export function fakeTool(state){return async ({tool,arguments:a})=>{
   default:throw Error('unexpected tool');
  }
  if(!result)throw Error('missing result');
+ if(tool==='get_issue'&&result.parentId)result={...result,parentId:state.issues.find(i=>i.uuid===result.parentId)?.id??result.parentId};
  return {content:[{type:'text',text:JSON.stringify(result)}]};
 };}

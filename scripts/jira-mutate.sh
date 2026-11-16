@@ -55,12 +55,7 @@ if path_is_within "$request_file" "$repo_path"; then
   mutation_die 'request path must be outside the product repository'
 fi
 
-receipt_parent="$(dirname -- "$receipt_file")"
-[[ -d "$receipt_parent" ]] || mutation_die "receipt parent directory does not exist: $receipt_parent"
-[[ ! -e "$receipt_file" && ! -L "$receipt_file" ]] || mutation_die "receipt path already exists: $receipt_file"
-if path_is_within "$receipt_file" "$repo_path"; then
-  mutation_die 'receipt path must be outside the product repository'
-fi
+receipt_binding="$(python3 "$SCRIPT_DIR/receipt-publication.py" prepare "$repo_path" "$receipt_file")" || mutation_die 'receipt path is unsafe or unavailable'
 
 require_command jq
 require_command acli
@@ -170,7 +165,7 @@ fi
 
 request_digest="$(jq -cS . "$request_file" | sha256_stream)"
 
-tmp_dir="$(mktemp -d "$receipt_parent/.clowder-jira-mutate.XXXXXX")"
+tmp_dir="$(mktemp -d "/tmp/clowder-jira-mutate.XXXXXX")"
 cleanup() {
   rm -rf -- "$tmp_dir"
 }
@@ -583,7 +578,7 @@ jq -n \
     "durable-records": {intent: "jira-comment", completion: "jira-comment"}
   }' > "$receipt_tmp"
 
-if ! ln "$receipt_tmp" "$receipt_file"; then
+if ! python3 "$SCRIPT_DIR/receipt-publication.py" publish-binding "$receipt_binding" "$receipt_tmp"; then
   mutation_die "receipt path was created concurrently: $receipt_file"
 fi
 

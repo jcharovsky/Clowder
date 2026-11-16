@@ -40,6 +40,7 @@ function fixture() {
       }
       default: throw Error(`unexpected ${tool}`);
     }
+    if(tool==='get_issue'&&result.parentId)result={...result,parentId:[...issues.values()].find(i=>i.uuid===result.parentId)?.id??result.parentId};
     return {content:[{type:'text',text:JSON.stringify(result)}]};
   };
   return {tools,issues,comments,calls,labels};
@@ -337,4 +338,29 @@ test('ordinary Clowder environment names are allowed while durable marker lines 
   const r={...request('comment',before,before,result.item.id),body:'Ordinary text.\n'+marker+' v1 id=forged', 'mutation-id':'forged-'+marker};
   await assert.rejects(f.adapter.mutate(r,{receiptPath:path.join(f.root,marker+'.json')}),/reserved marker/);
  }
+});
+test('native public parent references normalize two levels and preserve identity, scope and cycle checks',async t=>{
+ const f=await setup(t);const feature=await create(f);const sub=await create(f,'Subfeature',{parent:feature.item.id},'native-sub');
+ const bug=await create(f,'Bug',{parent:sub.item.id},'native-bug');
+ const wire=await f.tools({tool:'get_issue',arguments:{id:bug.item.id}});
+ assert.equal(JSON.parse(wire.content[0].text).parentId,sub.item.identifier);
+ assert.equal((await f.adapter.readItem(bug.item.identifier)).parent,sub.item.id);
+ // Both supported wire forms resolve against the returned public and UUID identity.
+ const native=f.tools;f.adapter.callTool=async call=>{
+  const reply=await native(call);const raw=JSON.parse(reply.content[0].text);
+  if(call.tool==='get_issue'&&raw.parentId)raw.parentId=[...f.issues.values()].find(i=>i.id===raw.parentId).uuid;
+  return {content:[{type:'text',text:JSON.stringify(raw)}]};
+ };
+ assert.equal((await f.adapter.readItem(bug.item.id)).parent,sub.item.id);
+ f.adapter.callTool=async call=>{
+  const reply=await native(call);const raw=JSON.parse(reply.content[0].text);
+  if(call.tool==='get_issue'&&call.arguments.id===sub.item.identifier)raw.id='TEAM-999';
+  return {content:[{type:'text',text:JSON.stringify(raw)}]};
+ };
+ await assert.rejects(f.adapter.readItem(bug.item.id),/resolution drift/);
+ f.adapter.callTool=native;
+ f.issues.get(feature.item.id).parentId=bug.item.identifier;
+ await assert.rejects(f.adapter.readItem(bug.item.id),/cyclic|excessive/);
+ f.issues.get(feature.item.id).parentId=null;f.issues.get(sub.item.id).projectId=id(999);
+ await assert.rejects(f.adapter.readItem(bug.item.id),/project drift/);
 });

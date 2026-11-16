@@ -39,10 +39,7 @@ config="$(repo_config "$repo_path")"
 validate_json "$request_file" || entity_die "request is not valid JSON: $request_file"
 path_is_within "$request_file" "$repo_path" && entity_die 'request path must be outside the product repository'
 
-receipt_parent="$(dirname -- "$receipt_file")"
-[[ -d "$receipt_parent" ]] || entity_die "receipt parent directory does not exist: $receipt_parent"
-[[ ! -e "$receipt_file" && ! -L "$receipt_file" ]] || entity_die "receipt path already exists: $receipt_file"
-path_is_within "$receipt_file" "$repo_path" && entity_die 'receipt path must be outside the product repository'
+receipt_binding="$(python3 "$SCRIPT_DIR/receipt-publication.py" prepare "$repo_path" "$receipt_file")" || entity_die 'receipt path is unsafe or unavailable'
 
 require_command jq
 require_command acli
@@ -122,7 +119,7 @@ creation_marker="CLOWDER_JIRA_CREATION v1 id=$mutation_id sha256=$request_digest
 intent_marker="CLOWDER_JIRA_MUTATION_INTENT v1 id=$mutation_id sha256=$request_digest"
 completion_marker="CLOWDER_JIRA_MUTATION_COMPLETION v1 id=$mutation_id sha256=$request_digest"
 
-tmp_dir="$(mktemp -d "$receipt_parent/.clowder-jira-entity.XXXXXX")"
+tmp_dir="$(mktemp -d "/tmp/clowder-jira-entity.XXXXXX")"
 cleanup() {
   rm -rf -- "$tmp_dir"
 }
@@ -487,7 +484,7 @@ jq -n \
     "durable-records": {intent: "jira-comment", completion: "jira-comment", recovery: "jira-description"}
   }' > "$receipt_tmp"
 
-ln "$receipt_tmp" "$receipt_file" || entity_die "receipt path was created concurrently: $receipt_file"
+python3 "$SCRIPT_DIR/receipt-publication.py" publish-binding "$receipt_binding" "$receipt_tmp" || entity_die "receipt path was created concurrently: $receipt_file"
 
 if [[ "$json" == true ]]; then
   jq -n --arg receipt "$receipt_file" --arg mode "$mode" --arg card "$created_card" '{ok: true, receipt: $receipt, mode: $mode, card: $card}'

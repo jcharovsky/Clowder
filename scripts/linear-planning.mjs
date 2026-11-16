@@ -1,3 +1,4 @@
+import {prepareReceipt,publishReceipt} from './linear-receipt.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
@@ -29,7 +30,7 @@ export class LinearPlanningAdapter extends LinearAdapter {
  async load(reference){const rows=await this.catalog();check(rows.some(m=>m.id===reference),'milestone outside configured project');const raw=await this.tool('get_milestone',{project:this.scope.project.id,query:reference});check(raw.id===reference,'milestone identity drift');return decode(raw,this.scope);}
  async readMilestone(reference){if(!this.scope)await this.discoverScope();return (await this.load(reference)).state;}
  async mutate(r,{receiptPath}={}){
-  const receipt=await externalPath(this.repo,receiptPath,false);await validateSchema('linear-planning-request',r);await this.discoverScope();
+  const receipt=await prepareReceipt(this.repo,receiptPath);await validateSchema('linear-planning-request',r);await this.discoverScope();
   check(r.target.project===this.scope.project.id&&r.target.team===this.scope.team.id&&(!r.expected||(r.expected.project===r.target.project&&r.expected.team===r.target.team)),'planning scope mismatch');
   for(const state of [r.expected,r.target].filter(Boolean)){
    check(!reservedLinearMarker(state.name)&&!reservedLinearMarker(state.description),'reserved planning marker in user content');
@@ -74,7 +75,7 @@ export class LinearPlanningAdapter extends LinearAdapter {
   }
   loaded=await this.load(loaded.state.id);records=findRecords(loaded.records,r,digest);check(records.intent&&records.completion&&equal(snapshot(loaded.state),r.target),'planning completion did not verify');
   const result={'schema-version':1,kind:'clowder-linear-planning-receipt',provider:'linear',result:'passed','mutation-id':r['mutation-id'],'request-digest':digest,operation:r.operation,actor:r.actor,'work-type':'Epic',parent:r.target.project,'lifecycle-phase':null,status:null,scope:{project:r.target.project,team:r.target.team},item:{id:loaded.state.id},source:r.expected?redact(r.expected):null,target:redact(r.target),reason:r.reason,evidence:r.evidence,'next-action':r['next-action'],records:{intent:hash(canonical(records.intent)),completion:hash(canonical(records.completion))},mode,'generated-at':new Date().toISOString()};
-  await validateSchema('linear-planning-receipt',result);await durableJSON(receipt,result,true);return result;
+  await validateSchema('linear-planning-receipt',result);await publishReceipt(receipt,result);return result;
  }
  async save(id,change){const raw=await this.tool('save_milestone',{project:this.scope.project.id,id,...change});check(raw.id===id,'milestone update identity drift');}
 }

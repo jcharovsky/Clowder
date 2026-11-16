@@ -22,7 +22,7 @@ These distinct names preserve unrelated default `Feature` and `Bug` labels. All 
 The exported `LinearAdapter` accepts `{repo, config, callTool}`. `config` is the Linear section of the consumer project configuration. `callTool(request, options)` defaults to the reviewed MCP bridge and is the injectable external boundary used by the contract tests.
 
 - `discoverScope()` resolves project, team, milestones, canonical `statuses`, `phases`, and `types`, together with the scoped label catalog. It refreshes metadata on every mutation.
-- `readItem(reference)` returns the normalized issue and validates its ancestry. `id` is the UUID, and `identifier` is the public display reference. Either value is accepted as the input reference.
+- `readItem(reference)` returns the normalized issue and validates its ancestry. `id` is the UUID, and `identifier` is the public display reference. Either value is accepted as the input reference. Native `parentId` can contain the public identifier or UUID. The adapter resolves each reference against the returned identity, validates its complete bounded ancestry, and emits the verified parent UUID. It does not derive UUIDs from public identifiers.
 - `searchItems(query)` drains provider pagination and returns validated normalized issues. Repeated or missing cursors, duplicate records, malformed JSON, tool errors, and unresolved identities fail closed.
 - `mutate(request, {receiptPath})` validates and applies one mutation, then writes a new external receipt.
 
@@ -93,7 +93,7 @@ scripts/tracker-mutate.sh --repo /path/to/product \
   --request /external/request.json --receipt /external/new-receipt.json --json
 ```
 
-Request and receipt files remain outside the product repository. Existing, symbolic, hard-linked, sensitive, or oversized input paths are rejected where applicable. Receipt creation is exclusive and never overwrites an existing path.
+Request and receipt files remain outside the product repository. Existing, symbolic, hard-linked, sensitive, or oversized input paths are rejected where applicable. Receipt creation is exclusive and never overwrites an existing path. Both issue and planning mutations use the [shared descriptor-anchored publisher](RECEIPT_PUBLICATION.md), with canonical ancestor identities captured before remote calls. Directory replacement or occupied leaf paths fail publication without a success receipt. Retry the identical mutation ID and digest with a safe fresh external receipt path to recover the existing durable result.
 
 ## Recovery and evidence
 
