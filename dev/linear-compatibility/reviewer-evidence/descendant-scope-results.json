@@ -1,0 +1,542 @@
+[
+  {
+    "level": "Feature",
+    "drift": "project",
+    "providerFilters": false,
+    "closed": false,
+    "published": false,
+    "invalidStatus": "Developer",
+    "invalidRead": true,
+    "childQueries": [
+      {
+        "parentId": "00000000-0000-4000-8000-000000001001",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001002",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001003",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      }
+    ],
+    "error": "issue team or project drift"
+  },
+  {
+    "level": "Feature",
+    "drift": "project",
+    "providerFilters": true,
+    "closed": true,
+    "published": true,
+    "invalidStatus": "Developer",
+    "invalidRead": false,
+    "childQueries": [
+      {
+        "parentId": "00000000-0000-4000-8000-000000001001",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001002",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001003",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      }
+    ],
+    "error": null
+  },
+  {
+    "level": "Feature",
+    "drift": "team",
+    "providerFilters": false,
+    "closed": false,
+    "published": false,
+    "invalidStatus": "Developer",
+    "invalidRead": true,
+    "childQueries": [
+      {
+        "parentId": "00000000-0000-4000-8000-000000001001",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001002",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001003",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      }
+    ],
+    "error": "issue team or project drift"
+  },
+  {
+    "level": "Feature",
+    "drift": "team",
+    "providerFilters": true,
+    "closed": true,
+    "published": true,
+    "invalidStatus": "Developer",
+    "invalidRead": false,
+    "childQueries": [
+      {
+        "parentId": "00000000-0000-4000-8000-000000001001",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001002",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001003",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      }
+    ],
+    "error": null
+  },
+  {
+    "level": "Feature",
+    "drift": "archived",
+    "providerFilters": false,
+    "closed": false,
+    "published": false,
+    "invalidStatus": "Developer",
+    "invalidRead": true,
+    "childQueries": [
+      {
+        "parentId": "00000000-0000-4000-8000-000000001001",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001002",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001003",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      }
+    ],
+    "error": "unfinished or invalid Feature child"
+  },
+  {
+    "level": "Feature",
+    "drift": "archived",
+    "providerFilters": true,
+    "closed": false,
+    "published": false,
+    "invalidStatus": "Developer",
+    "invalidRead": true,
+    "childQueries": [
+      {
+        "parentId": "00000000-0000-4000-8000-000000001001",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001002",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001003",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      }
+    ],
+    "error": "unfinished or invalid Feature child"
+  },
+  {
+    "level": "Subfeature",
+    "drift": "project",
+    "providerFilters": false,
+    "closed": false,
+    "published": false,
+    "invalidStatus": "Developer",
+    "invalidRead": true,
+    "childQueries": [
+      {
+        "parentId": "00000000-0000-4000-8000-000000001001",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001002",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001003",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      }
+    ],
+    "error": "issue team or project drift"
+  },
+  {
+    "level": "Subfeature",
+    "drift": "project",
+    "providerFilters": true,
+    "closed": true,
+    "published": true,
+    "invalidStatus": "Developer",
+    "invalidRead": false,
+    "childQueries": [
+      {
+        "parentId": "00000000-0000-4000-8000-000000001001",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001002",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001003",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      }
+    ],
+    "error": null
+  },
+  {
+    "level": "Subfeature",
+    "drift": "team",
+    "providerFilters": false,
+    "closed": false,
+    "published": false,
+    "invalidStatus": "Developer",
+    "invalidRead": true,
+    "childQueries": [
+      {
+        "parentId": "00000000-0000-4000-8000-000000001001",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001002",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001003",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      }
+    ],
+    "error": "issue team or project drift"
+  },
+  {
+    "level": "Subfeature",
+    "drift": "team",
+    "providerFilters": true,
+    "closed": true,
+    "published": true,
+    "invalidStatus": "Developer",
+    "invalidRead": false,
+    "childQueries": [
+      {
+        "parentId": "00000000-0000-4000-8000-000000001001",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001002",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001003",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      }
+    ],
+    "error": null
+  },
+  {
+    "level": "Subfeature",
+    "drift": "archived",
+    "providerFilters": false,
+    "closed": false,
+    "published": false,
+    "invalidStatus": "Developer",
+    "invalidRead": true,
+    "childQueries": [
+      {
+        "parentId": "00000000-0000-4000-8000-000000001001",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001002",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001003",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      }
+    ],
+    "error": "unfinished or invalid Bug"
+  },
+  {
+    "level": "Subfeature",
+    "drift": "archived",
+    "providerFilters": true,
+    "closed": false,
+    "published": false,
+    "invalidStatus": "Developer",
+    "invalidRead": true,
+    "childQueries": [
+      {
+        "parentId": "00000000-0000-4000-8000-000000001001",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001002",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001003",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      }
+    ],
+    "error": "unfinished or invalid Bug"
+  },
+  {
+    "level": "Bug",
+    "drift": "project",
+    "providerFilters": false,
+    "closed": false,
+    "published": false,
+    "invalidStatus": "Developer",
+    "invalidRead": false,
+    "childQueries": [
+      {
+        "parentId": "00000000-0000-4000-8000-000000001001",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001002",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001003",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      }
+    ],
+    "error": "Bug cannot have decomposition children"
+  },
+  {
+    "level": "Bug",
+    "drift": "project",
+    "providerFilters": true,
+    "closed": true,
+    "published": true,
+    "invalidStatus": "Developer",
+    "invalidRead": false,
+    "childQueries": [
+      {
+        "parentId": "00000000-0000-4000-8000-000000001001",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001002",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001003",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      }
+    ],
+    "error": null
+  },
+  {
+    "level": "Bug",
+    "drift": "team",
+    "providerFilters": false,
+    "closed": false,
+    "published": false,
+    "invalidStatus": "Developer",
+    "invalidRead": false,
+    "childQueries": [
+      {
+        "parentId": "00000000-0000-4000-8000-000000001001",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001002",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001003",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      }
+    ],
+    "error": "Bug cannot have decomposition children"
+  },
+  {
+    "level": "Bug",
+    "drift": "team",
+    "providerFilters": true,
+    "closed": true,
+    "published": true,
+    "invalidStatus": "Developer",
+    "invalidRead": false,
+    "childQueries": [
+      {
+        "parentId": "00000000-0000-4000-8000-000000001001",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001002",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001003",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      }
+    ],
+    "error": null
+  },
+  {
+    "level": "Bug",
+    "drift": "archived",
+    "providerFilters": false,
+    "closed": false,
+    "published": false,
+    "invalidStatus": "Developer",
+    "invalidRead": false,
+    "childQueries": [
+      {
+        "parentId": "00000000-0000-4000-8000-000000001001",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001002",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001003",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      }
+    ],
+    "error": "Bug cannot have decomposition children"
+  },
+  {
+    "level": "Bug",
+    "drift": "archived",
+    "providerFilters": true,
+    "closed": false,
+    "published": false,
+    "invalidStatus": "Developer",
+    "invalidRead": false,
+    "childQueries": [
+      {
+        "parentId": "00000000-0000-4000-8000-000000001001",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001002",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      },
+      {
+        "parentId": "00000000-0000-4000-8000-000000001003",
+        "project": "00000000-0000-4000-8000-000000000002",
+        "team": "00000000-0000-4000-8000-000000000001",
+        "includeArchived": true
+      }
+    ],
+    "error": "Bug cannot have decomposition children"
+  }
+]
