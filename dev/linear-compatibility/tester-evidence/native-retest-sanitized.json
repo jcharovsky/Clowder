@@ -1,0 +1,14 @@
+{
+  "kind": "sanitized-independent-native-wire-observations",
+  "tested-implementation": "319c478c71e38993354a139017c53bb63509acf4",
+  "scope": "Raw disposable protocol capability only, canonical managed workflow remains blocked.",
+  "issues": [
+    {"id": "TEAM-1", "uuid": "00000000-0000-4000-8000-000000001001", "parentId": null, "labels": ["Disposable child label"], "cleanup": "Canceled"},
+    {"id": "TEAM-2", "uuid": "00000000-0000-4000-8000-000000001002", "parentId": "TEAM-1", "resolvedParent": "00000000-0000-4000-8000-000000001001", "labels": ["Disposable child label"], "cleanup": "Canceled"},
+    {"id": "TEAM-3", "uuid": "00000000-0000-4000-8000-000000001003", "parentId": "TEAM-2", "resolvedParent": "00000000-0000-4000-8000-000000001002", "labels": ["Disposable child label"], "cleanup": "Canceled"}
+  ],
+  "labelGroupAfterRetirement": {"id": "00000000-0000-4000-8000-000000000010", "name": "Disposable group", "isGroup": true, "archivedAt": null, "retiredAt": "2026-11-16T14:52:01.474Z"},
+  "childLabelAfterRetirement": {"id": "00000000-0000-4000-8000-000000000100", "name": "Disposable child label", "parent": "Disposable group", "archivedAt": null, "retiredAt": "2026-11-16T14:52:01.474Z"},
+  "missingCanonicalStates": ["To Do", "Product Manager", "Architect", "Developer", "Tester", "Reviewer"],
+  "projectStatusBeforeAndAfter": "Completed"
+}
