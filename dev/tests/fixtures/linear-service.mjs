@@ -24,7 +24,12 @@ export function fakeTool(state){return async ({tool,arguments:a})=>{
    for(const k of ['name','description'])if(a[k]!==undefined)m[k]=a[k];result=m;break;
   }
   case 'get_issue':result=state.issues.find(i=>[i.id,i.uuid].includes(a.id));break;
-  case 'list_issues':result={issues:state.issues.filter(i=>(!a.parentId||i.parentId===a.parentId)&&(!a.query||i.description.includes(a.query))),hasNextPage:false};break;
+  case 'list_issues':{
+   const parent=state.issues.find(i=>[i.id,i.uuid].includes(a.parentId));
+   const project=[state.project.id,state.project.uuid,state.project.name].includes(a.project)?state.project.uuid:a.project;
+   const team=state.teams.find(t=>[t.id,t.key,t.name].includes(a.team))?.id??a.team;
+   result={issues:state.issues.filter(i=>(!a.parentId||[a.parentId,parent?.id,parent?.uuid].filter(Boolean).includes(i.parentId))&&(!project||i.projectId===project)&&(!team||i.teamId===team)&&(a.includeArchived||!i.archivedAt)&&(!a.query||[i.title,i.description].some(text=>text?.includes(a.query)))),hasNextPage:false};break;
+  }
   case 'list_comments':result={comments:state.comments.filter(c=>c.issueId===a.issueId),hasNextPage:false};break;
   case 'save_comment':result={id:uuid(800+state.comments.length),body:a.body,issueId:a.issueId};state.comments.push(result);break;
   case 'save_issue':{
@@ -39,6 +44,11 @@ export function fakeTool(state){return async ({tool,arguments:a})=>{
   default:throw Error('unexpected tool');
  }
  if(!result)throw Error('missing result');
- if(tool==='get_issue'&&result.parentId)result={...result,parentId:state.issues.find(i=>i.uuid===result.parentId)?.id??result.parentId};
+ const wire=issue=>{
+  const raw={...issue,parentId:state.issues.find(i=>i.uuid===issue.parentId)?.id??issue.parentId};
+  return a.fields?.length?Object.fromEntries([...new Set(['id',...a.fields])].map(key=>[key,raw[key]??null])):raw;
+ };
+ if(tool==='get_issue')result=wire(result);
+ if(tool==='list_issues')result={...result,issues:result.issues.map(wire)};
  return {content:[{type:'text',text:JSON.stringify(result)}]};
 };}

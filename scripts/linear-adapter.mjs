@@ -15,6 +15,7 @@ export const STATUSES = ['To Do','Product Manager','Architect','Developer','Test
 export const PHASES = ['Intake','Discovery','Feature-Definition','PRD','Design','Test-Planning','Ready-for-Development','Orchestration','Development','Developer-Verification','Testing','Review','Remediation','Ready-for-Merge','Production','Complete','Needs-Information','Rejected'];
 const TYPES = ['Feature','Subfeature','Bug'];
 const FIELDS = ['id','uuid','title','description','projectMilestone','status','labels','teamId','projectId','parentId'];
+const DESCENDANT_FIELDS = ['id','uuid','teamId','projectId','projectMilestone','parentId'];
 const run = promisify(execFile);
 const publicID = value => typeof value === 'string' && /^[A-Z][A-Z0-9]*-[0-9]+$/.test(value);
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -315,17 +316,43 @@ export class LinearAdapter {
     await this.saveIssue(args);
     const after=await this.readItem(item.id);check(equal(stateOf(after),to),'partial provider write, retry identical request');return after;
   }
+  descendantMetadata(raw,parent) {
+    check(object(raw)&&uuid(raw.uuid)&&publicID(raw.id),'malformed native descendant identity');
+    check([parent.id,parent.identifier].includes(raw.parentId),'native descendant parent drift');
+    const milestone=object(raw.projectMilestone)?raw.projectMilestone.id:raw.projectMilestone;
+    return {id:raw.uuid,identifier:raw.id,team:raw.teamId,project:raw.projectId,milestone,parent:parent.id};
+  }
+  async closureChildren(parent,seen) {
+    // The native relation is authoritative. Scope filters could hide invalid children.
+    const rows=await this.pages('list_issues',{parentId:parent.id,includeArchived:true,fields:DESCENDANT_FIELDS},'issues');
+    const children=[];
+    for(const row of rows) {
+      const listed=this.descendantMetadata(row,parent);
+      check(!seen.has(listed.id),'duplicate or cyclic native descendant');seen.add(listed.id);
+      const current=this.descendantMetadata(await this.tool('get_issue',{id:listed.id,fields:DESCENDANT_FIELDS}),parent);
+      check(equal(listed,current),'native descendant identity or scope changed during enumeration');
+      check(current.project===this.scope.project.id&&current.team===this.scope.team.id,'native descendant team or project drift');
+      check(current.milestone===parent.milestone,'native descendant milestone mismatch');
+      children.push(current);
+    }
+    return children;
+  }
+  async closureItem(child) {
+    const item=await this.readItem(child.id);
+    const current={id:item.id,identifier:item.identifier,team:item.team,project:item.project,milestone:item.milestone,parent:item.parent};
+    check(equal(current,child),'native descendant identity or relationship changed after enumeration');return item;
+  }
   async validateClosure(item,r) {
-    const children=await this.pages('list_issues',{project:this.scope.project.id,team:this.scope.team.id,parentId:item.id,includeArchived:true,fields:FIELDS},'issues');
+    const seen=new Set([item.id]),children=await this.closureChildren(item,seen);
     check(children.length>0,'cannot close Feature without Subfeatures');
     for(const child of children) {
-      const sub=await this.readItem(child.uuid??child.id);
+      const sub=await this.closureItem(child);
       check(sub['work-type']==='Subfeature'&&sub.parent===item.id&&sub.status==='Done'&&sub['lifecycle-phase']==='Complete','unfinished or invalid Feature child');
-      const bugs=await this.pages('list_issues',{project:this.scope.project.id,team:this.scope.team.id,parentId:sub.id,includeArchived:true,fields:FIELDS},'issues');
+      const bugs=await this.closureChildren(sub,seen);
       for(const row of bugs) {
-        const bug=await this.readItem(row.uuid??row.id);
+        const bug=await this.closureItem(row);
         check(bug['work-type']==='Bug'&&bug.parent===sub.id&&bug.status==='Done'&&bug['lifecycle-phase']==='Complete','unfinished or invalid Bug');
-        const nested=await this.pages('list_issues',{project:this.scope.project.id,team:this.scope.team.id,parentId:bug.id,includeArchived:true,fields:FIELDS},'issues');
+        const nested=await this.closureChildren(bug,seen);
         check(nested.length===0,'Bug cannot have decomposition children');
       }
     }

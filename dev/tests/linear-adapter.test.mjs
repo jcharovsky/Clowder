@@ -24,7 +24,10 @@ function fixture() {
       case 'list_issue_statuses':result=STATUSES.map((name,i)=>({id:id(400+i),name}));break;
       case 'list_issue_labels': result={labels,hasNextPage:false};break;
       case 'get_issue':result=[...issues.values()].find(i=>i.uuid===a.id||i.id===a.id);if(!result)throw Error('not found');break;
-      case 'list_issues':result={issues:[...issues.values()].filter(i=>(!a.parentId||i.parentId===a.parentId)&&(!a.query||i.description.includes(a.query))),hasNextPage:false};break;
+      case 'list_issues':{
+        const parent=[...issues.values()].find(i=>[i.id,i.uuid].includes(a.parentId));
+        result={issues:[...issues.values()].filter(i=>(!a.parentId||[a.parentId,parent?.id,parent?.uuid].filter(Boolean).includes(i.parentId))&&(!a.project||i.projectId===a.project||a.project==='Scope'&&i.projectId===project)&&(!a.team||i.teamId===a.team||['TEAM','Team'].includes(a.team)&&i.teamId===team)&&(a.includeArchived||!i.archivedAt)&&(!a.query||[i.title,i.description].some(text=>text?.includes(a.query)))),hasNextPage:false};break;
+      }
       case 'list_comments':result={comments:comments.get(a.issueId)||[],hasNextPage:false};break;
       case 'save_comment':{const list=comments.get(a.issueId)||[];result={id:id(800+list.length),body:a.body};list.push(result);comments.set(a.issueId,list);break;}
       case 'save_issue':{
@@ -40,7 +43,12 @@ function fixture() {
       }
       default: throw Error(`unexpected ${tool}`);
     }
-    if(tool==='get_issue'&&result.parentId)result={...result,parentId:[...issues.values()].find(i=>i.uuid===result.parentId)?.id??result.parentId};
+    const wire=issue=>{
+      const raw={...issue,parentId:[...issues.values()].find(i=>i.uuid===issue.parentId)?.id??issue.parentId};
+      return a.fields?.length?Object.fromEntries([...new Set(['id',...a.fields])].map(key=>[key,raw[key]??null])):raw;
+    };
+    if(tool==='get_issue')result=wire(result);
+    if(tool==='list_issues')result={...result,issues:result.issues.map(wire)};
     return {content:[{type:'text',text:JSON.stringify(result)}]};
   };
   return {tools,issues,comments,calls,labels};

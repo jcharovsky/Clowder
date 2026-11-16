@@ -85,5 +85,52 @@
       "id": "00000000-0000-4000-8000-000000000003",
       "name": "Epic"
     }
+  },
+  "native_child_projection": {
+    "source": "Sanitized official read-only parent selector probe, 2026-11-16.",
+    "fields": [
+      "id",
+      "uuid",
+      "teamId",
+      "projectId",
+      "projectMilestone",
+      "parentId"
+    ],
+    "Feature": {
+      "issues": [
+        {
+          "id": "TEAM-2",
+          "uuid": "00000000-0000-4000-8000-000000001002",
+          "teamId": "00000000-0000-4000-8000-000000000001",
+          "projectId": "00000000-0000-4000-8000-000000000002",
+          "projectMilestone": {
+            "id": "00000000-0000-4000-8000-000000000003",
+            "name": "Epic"
+          },
+          "parentId": "TEAM-1"
+        }
+      ],
+      "hasNextPage": false
+    },
+    "Subfeature": {
+      "issues": [
+        {
+          "id": "TEAM-3",
+          "uuid": "00000000-0000-4000-8000-000000001003",
+          "teamId": "00000000-0000-4000-8000-000000000001",
+          "projectId": "00000000-0000-4000-8000-000000000002",
+          "projectMilestone": {
+            "id": "00000000-0000-4000-8000-000000000003",
+            "name": "Epic"
+          },
+          "parentId": "TEAM-2"
+        }
+      ],
+      "hasNextPage": false
+    },
+    "Bug": {
+      "issues": [],
+      "hasNextPage": false
+    }
   }
 }

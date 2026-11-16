@@ -113,6 +113,10 @@ This is a recoverable serial transaction. MCP does not provide compare-and-swap.
 
 Only the Product Manager closes a queued Feature to `Done` with phase `Complete`. Every native Subfeature and Bug must be `Done` and `Complete`, with valid type, project, team, milestone, and parent relationships. A Feature requires at least one Subfeature, and Bugs cannot have decomposition children.
 
+Closure enumerates each native `parentId` relationship with `includeArchived: true`, without project or team filters that could hide invalid descendants. It requests only `id`, `uuid`, `teamId`, `projectId`, `projectMilestone`, and `parentId`, drains every page, and independently rereads those fields for each actual child. Public and UUID parent references must bind the same verified parent identity. Identity, scope, milestone, or relationship drift, repeated cursors, duplicate identities, cycles, and invalid graph shape fail before closure writes. The traversal remains Feature → Subfeature → Bug, with an explicit child-presence check at every Bug.
+
+Actual cross-scope descendants are inspected only through this minimal metadata projection and rejected before full content reads. Full state/content reads remain restricted to descendants verified within the configured project and team. The adapter does not scan all workspace issues or read unrelated foreign issues. A completed archived descendant remains eligible, while an unfinished or invalid archived descendant blocks closure. Successful closure still requires the published GitHub evidence below and uses the existing same-ID/digest recovery path.
+
 The transition also requires a `closure` object:
 
 ```json
