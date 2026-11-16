@@ -1,0 +1,274 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://clowder.local/schemas/linear-mutation-receipt.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema-version",
+    "kind",
+    "provider",
+    "result",
+    "mutation-id",
+    "request-digest",
+    "operation",
+    "actor",
+    "item",
+    "source",
+    "target",
+    "reason",
+    "evidence",
+    "next-action",
+    "records",
+    "mode",
+    "generated-at"
+  ],
+  "properties": {
+    "schema-version": {
+      "const": 1
+    },
+    "kind": {
+      "const": "clowder-linear-mutation-receipt"
+    },
+    "provider": {
+      "const": "linear"
+    },
+    "result": {
+      "const": "passed"
+    },
+    "mutation-id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    },
+    "request-digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "operation": {
+      "enum": [
+        "create",
+        "edit",
+        "relationship",
+        "transition",
+        "comment"
+      ]
+    },
+    "actor": {
+      "enum": [
+        "Orchestrator",
+        "Product Manager",
+        "Architect",
+        "Developer",
+        "Tester",
+        "Reviewer"
+      ]
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "identifier"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "identifier": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "source": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/state"
+        }
+      ]
+    },
+    "target": {
+      "$ref": "#/$defs/state"
+    },
+    "reason": {
+      "type": "string",
+      "pattern": "^[^\\r\\n]+$"
+    },
+    "evidence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "pattern": "^[^\\r\\n]+$"
+      }
+    },
+    "next-action": {
+      "type": "string",
+      "pattern": "^[^\\r\\n]+$"
+    },
+    "records": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "intent",
+        "completion"
+      ],
+      "properties": {
+        "intent": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "completion": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        }
+      }
+    },
+    "mode": {
+      "enum": [
+        "applied",
+        "recovered",
+        "replayed"
+      ]
+    },
+    "generated-at": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "$defs": {
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "work-type",
+        "project",
+        "team",
+        "milestone",
+        "parent",
+        "status",
+        "lifecycle-phase",
+        "labels",
+        "summary-sha256",
+        "description-sha256"
+      ],
+      "properties": {
+        "work-type": {
+          "enum": [
+            "Feature",
+            "Subfeature",
+            "Bug"
+          ]
+        },
+        "project": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "team": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "milestone": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "parent": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "enum": [
+            "To Do",
+            "Product Manager",
+            "Architect",
+            "Developer",
+            "Tester",
+            "Reviewer",
+            "Done"
+          ]
+        },
+        "lifecycle-phase": {
+          "enum": [
+            "Intake",
+            "Discovery",
+            "Feature-Definition",
+            "PRD",
+            "Design",
+            "Test-Planning",
+            "Ready-for-Development",
+            "Orchestration",
+            "Development",
+            "Developer-Verification",
+            "Testing",
+            "Review",
+            "Remediation",
+            "Ready-for-Merge",
+            "Production",
+            "Complete",
+            "Needs-Information",
+            "Rejected"
+          ]
+        },
+        "labels": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        },
+        "summary-sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "description-sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "create"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "source": {
+            "type": "null"
+          },
+          "target": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "const": "To Do"
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/state"
+          }
+        }
+      }
+    }
+  ]
+}

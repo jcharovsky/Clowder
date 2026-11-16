@@ -46,7 +46,8 @@ actual_bats="$(bats --version | awk '{ print $2 }')"
 
 shellcheck -x -P "$ROOT/scripts:$DEV_ROOT/scripts" "$ROOT"/scripts/*.sh "$ROOT"/scripts/clowder "$ROOT"/scripts/clowder-orchestrator "$DEV_ROOT"/scripts/*.sh
 node --check "$ROOT/scripts/linear-mcp.mjs"
-node --test "$DEV_ROOT/tests/linear-mcp.test.mjs"
+node --check "$ROOT/scripts/linear-adapter.mjs"
+node --test "$DEV_ROOT/tests/linear-mcp.test.mjs" "$DEV_ROOT/tests/linear-adapter.test.mjs"
 bats "$DEV_ROOT"/tests/*.bats
 
 "$DEV_ROOT/tests/run.sh"

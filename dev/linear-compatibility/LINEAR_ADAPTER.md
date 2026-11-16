@@ -1,0 +1,141 @@
+# Linear adapter
+
+The Linear adapter uses the authenticated official MCP server through [`linear-mcp.mjs`](../../scripts/linear-mcp.mjs). It makes deterministic tool calls without a model turn. Authentication stays in Codex configuration. The adapter does not read `.env` files, store credentials, create workflow states, or provision production projects and labels.
+
+## Scope and metadata
+
+One repository selects one Linear project and one team. A project supplies the planning scope, and a project milestone supplies the Epic grouping. Only `Feature`, `Subfeature`, and `Bug` are issue work types. Features have no issue parent, Subfeatures have a Feature parent, and Bugs have a Subfeature parent. Every issue and ancestor must belong to the configured project, team, and the same milestone. `Stage` and `Epic` creation requests are rejected. Project and milestone provisioning are outside the issue mutation interface.
+
+Discovery validates the seven canonical Status names and any configured `status-ids` cache. Default Linear states such as `Todo` do not satisfy `To Do`. Lifecycle Phase uses exactly one canonical hyphenated label from the configured phase group. Work type uses exactly one label from the configured type group. The optional `linear.type-labels` map selects native label names or UUIDs for the three canonical types. Its defaults are:
+
+```yaml
+type-labels:
+  Feature: Clowder Feature
+  Subfeature: Clowder Subfeature
+  Bug: Clowder Bug
+```
+
+These distinct names preserve unrelated default `Feature` and `Bug` labels. All managed label names must resolve uniquely because the official `get_issue` tool returns label names. Discovery reports ambiguous managed names before writing. Native group membership is resolved from the provider's `parent` group name, or an explicit parent UUID when present. A group is never applied directly to an issue. Metadata discovery is validation only.
+
+## Read and doctor API
+
+The exported `LinearAdapter` accepts `{repo, config, callTool}`. `config` is the Linear section of the consumer project configuration. `callTool(request, options)` defaults to the reviewed MCP bridge and is the injectable external boundary used by the contract tests.
+
+- `discoverScope()` resolves project, team, milestones, canonical `statuses`, `phases`, and `types`, together with the scoped label catalog. It refreshes metadata on every mutation.
+- `readItem(reference)` returns the normalized issue and validates its ancestry. `id` is the UUID, and `identifier` is the public display reference. Either value is accepted as the input reference.
+- `searchItems(query)` drains provider pagination and returns validated normalized issues. Repeated or missing cursors, duplicate records, malformed JSON, tool errors, and unresolved identities fail closed.
+- `mutate(request, {receiptPath})` validates and applies one mutation, then writes a new external receipt.
+
+The equivalent read commands are:
+
+```sh
+node scripts/linear-adapter.mjs --repo /path/to/product --discover
+node scripts/linear-adapter.mjs --repo /path/to/product --read TEAM-123
+node scripts/linear-adapter.mjs --repo /path/to/product --search 'scope query'
+```
+
+Read output contains the requested issue content for callers that need exact snapshots. Mutation diagnostics, journals, durable evidence records, and receipts omit issue text. Do not capture read output for unrelated issues in logs or fixtures.
+
+## Mutation request
+
+[`linear-mutation-request.schema.json`](../../schemas/linear-mutation-request.schema.json) defines the strict operation-specific request. Every request includes a stable mutation ID, actor, reason, evidence, next action, and exact target snapshot. Existing issues also require an exact expected snapshot and an item reference. Snapshots use UUIDs for project, team, milestone, parent, and labels. Label UUID arrays are sorted and contain the complete set, including unrelated labels. Lifecycle Phase is the canonical hyphenated label value.
+
+A create request has a null reference and expected snapshot, and always targets `To Do`. The following example uses placeholder UUIDs and assumes discovery has resolved them:
+
+```json
+{
+  "schema-version": 1,
+  "kind": "clowder-linear-mutation",
+  "provider": "linear",
+  "mutation-id": "scope-feature-1",
+  "operation": "create",
+  "actor": "Product Manager",
+  "item-reference": null,
+  "expected": null,
+  "target": {
+    "work-type": "Feature",
+    "project": "00000000-0000-4000-8000-000000000002",
+    "team": "00000000-0000-4000-8000-000000000001",
+    "milestone": "00000000-0000-4000-8000-000000000003",
+    "parent": null,
+    "status": "To Do",
+    "lifecycle-phase": "Intake",
+    "summary": "Accepted product outcome",
+    "description": "Outcome, reason, and source handoff.",
+    "labels": [
+      "00000000-0000-4000-8000-000000000100",
+      "00000000-0000-4000-8000-000000000200"
+    ]
+  },
+  "reason": "Approved scope.",
+  "evidence": ["docs/features/TEAM-123-outcome/PRD.md"],
+  "next-action": "Dispatch the accepted scope."
+}
+```
+
+For an existing issue, remove `id` and `identifier` from the `readItem` result to obtain the expected snapshot. Copy that snapshot to `target`, then change only the fields allowed for the operation:
+
+| Operation | Allowed change |
+| --- | --- |
+| `edit` | `summary` and `description`. |
+| `relationship` | The single native `parent` UUID. |
+| `transition` | `status`, `lifecycle-phase`, and the corresponding phase label UUID. |
+| `comment` | No snapshot change. A required `body` contains the user comment. |
+
+A transition preserves all unrelated labels through incremental `addLabels` and `removeLabels`. A creation recovery marker is preserved during description edits. Reserved `CLOWDER_` markers cannot appear in target user content or comment bodies.
+
+Player-owned mutations require the source owner as actor. Only the Orchestrator dispatches a queued issue or updates its phase. Queued metadata and hierarchy edits accept the Orchestrator, Product Manager, or Architect. Administrative edits to `Done` require the Orchestrator. `Done` cannot transition, and player-owned issues cannot return to `To Do`.
+
+Run writes through the provider-neutral dispatcher:
+
+```sh
+scripts/tracker-mutate.sh --repo /path/to/product \
+  --request /external/request.json --receipt /external/new-receipt.json --json
+```
+
+Request and receipt files remain outside the product repository. Existing, symbolic, hard-linked, sensitive, or oversized input paths are rejected where applicable. Receipt creation is exclusive and never overwrites an existing path.
+
+## Recovery and evidence
+
+The SHA-256 digest covers the complete canonical request, including evidence and next action. Object key order does not change the digest. Array order remains significant. Reusing a mutation ID with different content fails, even when the new request names another issue.
+
+Every mutation uses a durable ignored journal under `.clowder/runtime/linear-creation/` and an exclusive repository mutation lock. The runtime directory must already be Git ignored. Journal paths cannot contain symbolic links. Files are private, synchronized before external writes, and updated through a synchronized rename. Journals retain only digest, issue identity, and creation-attempt state.
+
+Before an uncertain create call, the adapter records that creation was attempted. Creation embeds a digest-bound `CLOWDER_LINEAR_CREATION` marker in the description. A retry paginates marker search, rereads candidates, and reconciles any known issue identity. A timed-out create with no indexed candidate remains unresolved and never creates a second issue. Duplicate markers require reconciliation. Do not delete the journal to force a retry.
+
+Intent and completion comments bind the exact request digest, sanitized snapshots, actor, reason, evidence, and next action. A comment operation also binds its body to a separate comment marker. The adapter accepts only declared source or target field values during recovery. It rejects other drift. It emits no successful receipt until the exact target is reread and exactly one matching durable intent and completion record verify.
+
+Receipts follow [`linear-mutation-receipt.schema.json`](../../schemas/linear-mutation-receipt.schema.json). They include UUID and public identity, actor, type, scope, parent, phase, Status, reason, evidence, next action, durable record IDs, and `applied`, `recovered`, or `replayed` mode. Content appears only as SHA-256 hashes.
+
+This is a recoverable serial transaction. MCP does not provide compare-and-swap. Exactly one Active Owner and exclusive adapter writes remain required. If a process dies leaving the lock, first confirm that process and its bridge have stopped, inspect the identity-only journal and provider records, then remove only the stale lock directory and retry the identical request. Never clear an unresolved creation journal or invent a new mutation ID to bypass ambiguity.
+
+## Feature closure
+
+Only the Product Manager closes a queued Feature to `Done` with phase `Complete`. Every native Subfeature and Bug must be `Done` and `Complete`, with valid type, project, team, milestone, and parent relationships. A Feature requires at least one Subfeature, and Bugs cannot have decomposition children.
+
+The transition also requires a `closure` object:
+
+```json
+{
+  "receipt": "/external/ready-for-merge.json",
+  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "pull-request": "https://github.com/owner/repository/pull/123",
+  "receipt-comment": "https://github.com/owner/repository/pull/123#issuecomment-456"
+}
+```
+
+The external receipt must use the neutral `tracker-provider: linear` and `tracker-id` public identifier binding. A Jira-only receipt is rejected. The receipt retains the Ready for Merge contract: reviewed code head, final pull-request head, attestation revision, configured review policy, and passed required checks. The adapter verifies its hash and the exact unchanged JSON body published on the specified pull request before merge. GitHub must report the configured repository, merged state, matching final head, and satisfied review policy. A matching local JSON file alone is insufficient. Gate generation and publication are upstream responsibilities, with independent Tester, Reviewer, and human approval gates retained.
+
+## Verification and prerequisites
+
+Run the adapter and bridge contract tests together:
+
+```sh
+node --test dev/tests/linear-mcp.test.mjs dev/tests/linear-adapter.test.mjs
+```
+
+The repository validator runs both suites. Tests use stateful fake MCP calls and exercise discovery, every operation, retries, partial writes, ambiguous creates, duplicate markers, ownership, ancestry, label preservation, pagination, path safety, and published Feature closure evidence.
+
+Production setup requires externally configured canonical team states, the dedicated phase and type label groups with their children, an existing project linked to the team, and at least one milestone. The official MCP does not expose workflow-state creation. The fresh disposable account's default states cannot run a full Clowder ownership workflow until those states exist. Disposable protocol probes use existing default states only to validate native response shapes, outside the normal adapter contract, and cancel their issues afterward.
+
+A disposable official-MCP probe verified project and issue display IDs with separate UUIDs, project team membership, project milestone UUIDs, native label group names, comment identities, and comment pagination. Its issue was verified `Canceled`, its clearly marked project was verified `Completed`, and the temporary label group and child were retired. The completed project, milestone, canceled issue, and comment remain disposable test residue because deletion is unavailable. [`linear-native-mcp.json`](../tests/fixtures/linear-native-mcp.json) retains only sanitized adapter-consumed shapes with synthetic identifiers.

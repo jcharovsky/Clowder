@@ -1,0 +1,457 @@
+#!/usr/bin/env node
+import fs from 'node:fs/promises';
+import {constants} from 'node:fs';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {createHash} from 'node:crypto';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import Ajv2020 from 'ajv/dist/2020.js';
+import YAML from 'yaml';
+import {callLinearTool} from './linear-mcp.mjs';
+
+export const STATUSES = ['To Do','Product Manager','Architect','Developer','Tester','Reviewer','Done'];
+export const PHASES = ['Intake','Discovery','Feature-Definition','PRD','Design','Test-Planning','Ready-for-Development','Orchestration','Development','Developer-Verification','Testing','Review','Remediation','Ready-for-Merge','Production','Complete','Needs-Information','Rejected'];
+const TYPES = ['Feature','Subfeature','Bug'];
+const FIELDS = ['id','uuid','title','description','projectMilestone','status','labels','teamId','projectId','parentId'];
+const run = promisify(execFile);
+const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const equal = (a,b) => canonical(a) === canonical(b);
+function check(ok,message) { if(!ok) throw new Error(message); }
+function canonical(value) {
+  if(Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if(object(value)) return `{${Object.keys(value).sort().map(k=>`${JSON.stringify(k)}:${canonical(value[k])}`).join(',')}}`;
+  return JSON.stringify(value);
+}
+export const requestDigest = request => createHash('sha256').update(canonical(request)).digest('hex');
+function unique(values,description) { check(new Set(values).size===values.length,`duplicate ${description}`); }
+function one(values,predicate,description) { const found=values.filter(predicate);check(found.length===1,`missing or ambiguous ${description}`);return found[0]; }
+
+export class LinearAdapter {
+  constructor({repo,config,callTool=callLinearTool,verifyClosure=verifyFeatureClosure,runCommand=run,signal}) {
+    this.repo=path.resolve(repo);this.config=structuredClone(config);this.callTool=callTool;this.verifyClosure=verifyClosure;this.runCommand=runCommand;this.signal=signal;
+  }
+  async tool(tool,args={}) {
+    let response;
+    try {response=await this.callTool({server:'linear',endpoint:'https://mcp.linear.app/mcp',tool,arguments:args},{cwd:this.repo,signal:this.signal});}
+    catch {throw new Error(`Linear ${tool} failed, retry the identical request to reconcile`);}
+    check(object(response)&&(response.isError===undefined||response.isError===null||response.isError===false)&&Array.isArray(response.content)&&response.content.length===1&&response.content[0].type==='text'&&typeof response.content[0].text==='string',`malformed Linear ${tool} response`);
+    let parsed;try {parsed=JSON.parse(response.content[0].text);}catch {throw new Error(`malformed Linear ${tool} JSON`);}
+    check((object(parsed)||Array.isArray(parsed))&&!parsed.error&&!parsed.errors&&parsed.success!==false,`Linear ${tool} error response`);
+    return parsed;
+  }
+  async pages(tool,args,key) {
+    const items=[],cursors=new Set();let cursor;
+    for(let page=0;page<1000;page++) {
+      const result=await this.tool(tool,{...args,...(cursor?{cursor}:{})});
+      check(object(result)&&Array.isArray(result[key])&&typeof result.hasNextPage==='boolean',`malformed ${tool} pagination`);
+      items.push(...result[key]);
+      if(!result.hasNextPage) { unique(items.map(i=>i.id),`${tool} item`);return items; }
+      check(typeof result.cursor==='string'&&result.cursor&&!cursors.has(result.cursor),`missing or repeated ${tool} cursor`);
+      cursors.add(result.cursor);cursor=result.cursor;
+    }
+    throw new Error(`${tool} pagination limit exceeded`);
+  }
+  async discoverScope() {
+    const c=this.config;
+    check(object(c)&&c['mcp-server']==='linear'&&typeof c.project==='string'&&typeof c.team==='string'&&typeof c['phase-label-group']==='string'&&typeof c['type-label-group']==='string'&&equal(c['required-statuses'],STATUSES),'invalid Linear configuration');
+    const teams=await this.pages('list_teams',{},'teams');
+    const team=one(teams,t=>[t.id,t.key,t.name].includes(c.team),'configured Linear team');check(uuid(team.id),'invalid Linear team ID');
+    const rawProject=await this.tool('get_project',{query:c.project});
+    check(uuid(rawProject.uuid??rawProject.id)&&[rawProject.id,rawProject.uuid,rawProject.name,rawProject.slugId,rawProject.slug,rawProject.identifier].includes(c.project),'project resolution drift');
+    const project={id:rawProject.uuid??rawProject.id,identifier:rawProject.identifier??rawProject.id,name:rawProject.name,teams:rawProject.teams};
+    check(Array.isArray(project.teams)&&project.teams.some(t=>t.id===team.id),'project does not expose configured team membership');
+    const statusRows=await this.tool('list_issue_statuses',{team:team.id});
+    check(!statusRows.hasNextPage,'unpageable status response');
+    const rows=Array.isArray(statusRows)?statusRows:statusRows.statuses;
+    check(Array.isArray(rows),'malformed status metadata');unique(rows.map(s=>s.id),'status ID');
+    const statuses={};for(const name of STATUSES) {
+      const s=one(rows,s=>s.name===name,`canonical status ${name}`);
+      check(uuid(s.id)&&(!s.teamId||s.teamId===team.id),'status team drift');
+      if(c['status-ids']?.[name]!==undefined)check(c['status-ids'][name]===s.id,'cached status ID drift');statuses[name]=s;
+    }
+    if(c['status-ids'])check(equal(Object.keys(c['status-ids']).sort(),STATUSES.toSorted()),'incomplete cached status map');
+    const labels=await this.pages('list_issue_labels',{team:team.id,includeGroups:true},'labels');
+    for(const label of labels)check(uuid(label.id)&&typeof label.name==='string'&&(!label.teamId||label.teamId===team.id)&&!label.archivedAt,'invalid or out-of-team label metadata');
+    const phaseGroup=one(labels,l=>l.isGroup===true&&[l.id,l.name].includes(c['phase-label-group']),'phase label group');
+    const typeGroup=one(labels,l=>l.isGroup===true&&[l.id,l.name].includes(c['type-label-group']),'work type label group');
+    check(phaseGroup.id!==typeGroup.id,'type and phase groups must differ');
+    const parentID=l=>l.parentId??(object(l.parent)?l.parent.id:(typeof l.parent==='string'?one(labels,g=>g.isGroup===true&&[g.id,g.name].includes(l.parent),'label parent group').id:undefined));
+    const phases={},types={};
+    for(const name of PHASES)phases[name]=one(labels,l=>l.name===name&&parentID(l)===phaseGroup.id&&!l.isGroup,`phase label ${name}`);
+    const typeNames=c['type-labels']??Object.fromEntries(TYPES.map(name=>[name,`Clowder ${name}`]));
+    check(object(typeNames)&&equal(Object.keys(typeNames).sort(),TYPES.toSorted())&&Object.values(typeNames).every(v=>typeof v==='string'&&v.trim()),'invalid canonical type label map');
+    unique(Object.values(typeNames),'canonical type mapping');
+    for(const name of TYPES)types[name]=one(labels,l=>[l.id,l.name].includes(typeNames[name])&&parentID(l)===typeGroup.id&&!l.isGroup,`type label ${name}`);
+    for(const managed of [...Object.values(types),...Object.values(phases)])one(labels,l=>l.name===managed.name,`managed label name ${managed.name}, retire or rename duplicates`);
+    const milestoneResult=await this.tool('list_milestones',{project:project.id});
+    check(!milestoneResult.hasNextPage,'unpageable milestone response');
+    const milestones=Array.isArray(milestoneResult)?milestoneResult:milestoneResult.milestones;
+    check(Array.isArray(milestones),'malformed milestone metadata');unique(milestones.map(m=>m.id),'milestone');
+    for(const m of milestones)check(uuid(m.id)&&(!m.projectId||m.projectId===project.id),'milestone project drift');
+    this.scope={team,project,statuses,phases,types,labels,milestones,phaseGroup,typeGroup};return structuredClone(this.scope);
+  }
+  normalize(raw) {
+    const s=this.scope;
+    check(object(raw)&&uuid(raw.uuid)&&typeof raw.id==='string'&&/^[A-Z][A-Z0-9]*-[0-9]+$/.test(raw.id),'malformed issue identity');
+    check(raw.teamId===s.team.id&&raw.projectId===s.project.id,'issue team or project drift');
+    check(typeof raw.title==='string'&&raw.title&&typeof raw.description==='string'&&Array.isArray(raw.labels),'malformed issue content');
+    check(raw.parentId===null||uuid(raw.parentId),'malformed native parent');
+    const milestone=object(raw.projectMilestone)?raw.projectMilestone.id:raw.projectMilestone;
+    check(uuid(milestone)&&s.milestones.some(m=>m.id===milestone),'missing or out-of-project milestone');
+    check(STATUSES.includes(raw.status),'noncanonical issue status');
+    const labels=raw.labels.map(label=>one(s.labels,l=>[l.id,l.name].includes(object(label)?label.id:label),'issue label'));
+    unique(labels.map(l=>l.id),'issue label');check(labels.every(l=>!l.isGroup),'group applied as issue label');
+    const parentOf=l=>l.parentId??(object(l.parent)?l.parent.id:(typeof l.parent==='string'?one(s.labels,g=>g.isGroup===true&&[g.id,g.name].includes(l.parent),'label parent group').id:undefined));
+    const phase=one(labels,l=>parentOf(l)===s.phaseGroup.id,'issue Lifecycle Phase');
+    const type=one(labels,l=>parentOf(l)===s.typeGroup.id,'issue work type');
+    const canonicalType=one(Object.entries(s.types),([,label])=>label.id===type.id,'canonical issue type')[0];
+    check(PHASES.includes(phase.name),'noncanonical phase');
+    const markers=raw.description.split('\n').filter(line=>line.startsWith('CLOWDER_LINEAR_CREATION '));
+    check(markers.length<=1&&markers.every(line=>/^CLOWDER_LINEAR_CREATION v1 id=[A-Za-z0-9][A-Za-z0-9._:-]{0,127} sha256=[a-f0-9]{64}$/.test(line)),'invalid creation marker');
+    const description=markers.length?raw.description.slice(0,raw.description.lastIndexOf('\n\n'+markers[0])):raw.description;
+    check(!markers.length||raw.description.endsWith('\n\n'+markers[0]),'creation marker position changed');
+    return {id:raw.uuid,identifier:raw.id,'work-type':canonicalType,project:s.project.id,team:s.team.id,milestone,parent:raw.parentId,status:raw.status,'lifecycle-phase':phase.name,summary:raw.title,description,labels:labels.map(l=>l.id).sort()};
+  }
+  async readItem(reference,{lineage=true,ancestors=[]}={}) {
+    if(!this.scope)await this.discoverScope();
+    const item=this.normalize(await this.tool('get_issue',{id:reference,fields:FIELDS}));
+    check([item.id,item.identifier].includes(reference),'issue resolution drift');
+    check(!ancestors.includes(item.id)&&ancestors.length<3,'cyclic or excessive native hierarchy');
+    if(lineage)await this.validateHierarchy(item,ancestors);
+    return item;
+  }
+  async validateHierarchy(item,ancestors=[]) {
+    if(item['work-type']==='Feature') {check(item.parent===null,'Feature must be top level');return;}
+    check(uuid(item.parent),'child requires exactly one native parent');
+    const parent=await this.readItem(item.parent,{ancestors:[...ancestors,item.id??'request-target']});
+    check(parent['work-type']===(item['work-type']==='Bug'?'Subfeature':'Feature'),'invalid native hierarchy, Bug requires Subfeature');
+    check(parent.project===item.project&&parent.team===item.team&&parent.milestone===item.milestone,'parent scope or milestone mismatch');
+  }
+  async searchItems(query='') {
+    if(!this.scope)await this.discoverScope();
+    const rows=await this.pages('list_issues',{project:this.scope.project.id,team:this.scope.team.id,query,includeArchived:true,fields:FIELDS},'issues');
+    const result=[];for(const row of rows)result.push(await this.readItem(row.uuid??row.id));return result;
+  }
+  validateState(state) {
+    const s=this.scope;
+    check(state.project===s.project.id&&state.team===s.team.id&&s.milestones.some(m=>m.id===state.milestone),'request scope or milestone mismatch');
+    check(equal(state.labels,state.labels.toSorted()),'snapshot labels must be sorted');
+    const required=[s.types[state['work-type']].id,s.phases[state['lifecycle-phase']].id];
+    check(required.every(id=>state.labels.includes(id)),'snapshot missing type or phase label');
+    for(const id of state.labels) {
+      const label=one(s.labels,l=>l.id===id&&!l.isGroup,'snapshot label');
+      check(!Object.values(s.types).some(l=>l.id===id)||id===required[0],'snapshot has multiple type labels');
+      check(!Object.values(s.phases).some(l=>l.id===id)||id===required[1],'snapshot has multiple phase labels');
+      const parent=label.parentId??(object(label.parent)?label.parent.id:(typeof label.parent==='string'?one(s.labels,g=>g.isGroup===true&&[g.id,g.name].includes(label.parent),'label parent group').id:undefined));
+      check(parent!==s.phaseGroup.id||id===required[1],'snapshot has invalid phase group label');
+      check(parent!==s.typeGroup.id||id===required[0],'snapshot has invalid type group label');
+    }
+  }
+  async validateRequest(request) {
+    await validateSchema('linear-mutation-request',request);
+    const {operation:op,expected:from,target:to,actor}=request;
+    this.validateState(to);await this.validateHierarchy(to);
+    check(!to.description.includes('CLOWDER_')&&!to.summary.includes('CLOWDER_')&&!(request.body??'').includes('CLOWDER_'),'reserved marker in user content');
+    if(op==='create') {check(to.status==='To Do','create must enter To Do');return;}
+    this.validateState(from);await this.validateHierarchy(from);
+    const allowed={edit:['summary','description'],relationship:['parent'],transition:['status','lifecycle-phase','labels'],comment:[]}[op];
+    const changed=Object.keys(from).filter(k=>!equal(from[k],to[k]));
+    check(changed.every(k=>allowed.includes(k)),'operation changes undeclared state');
+    check(op==='comment'||changed.length>0,'mutation must change state');
+    if(op==='transition') {
+      check(from.status!=='Done','Done is terminal');
+      check(from.status===to.status||to.status!=='To Do','cannot return a player card to To Do');
+      const expectedLabels=from.labels.filter(id=>id!==this.scope.phases[from['lifecycle-phase']].id);
+      expectedLabels.push(this.scope.phases[to['lifecycle-phase']].id);
+      check(equal([...new Set(expectedLabels)].sort(),to.labels),'transition must preserve all unrelated labels');
+      if(from.status==='To Do'&&to.status==='Done')check(actor==='Product Manager'&&from['work-type']==='Feature','only Product Manager closes a queued Feature');
+      else if(from.status==='To Do')check(actor==='Orchestrator','only Orchestrator dispatches or updates a queued phase');
+      else check(actor===from.status,'actor must match source owner');
+      if(to.status==='Done'&&to['work-type']==='Feature')check(actor==='Product Manager'&&from.status==='To Do'&&to['lifecycle-phase']==='Complete'&&request.closure,'Feature closure requires Product Manager, Complete and gate evidence');
+      else check(!request.closure,'closure evidence only applies to Feature closure');
+    } else if(from.status==='To Do')check(['Orchestrator','Product Manager','Architect'].includes(actor),'actor cannot edit queued card');
+    else if(from.status==='Done')check(actor==='Orchestrator','only Orchestrator administratively edits Done');
+    else check(actor===from.status,'actor must match source owner');
+  }
+  async mutate(request,{receiptPath}={}) {
+    // Validate paths before any external calls or writes.
+    const receipt=await externalPath(this.repo,receiptPath,false);
+    await this.discoverScope();await this.validateRequest(request);
+    const runtime=await runtimeDirectory(this.repo);
+    const lock=path.join(runtime,'lock');
+    try {await fs.mkdir(lock,{mode:0o700});}catch {throw new Error('Linear mutation lock exists, reconcile the interrupted process before retry');}
+    try {return await this.apply(request,receipt,runtime);}finally {await fs.rmdir(lock);}
+  }
+  async apply(r,receiptPath,runtime) {
+    const digest=requestDigest(r), journalPath=path.join(runtime,createHash('sha256').update(r['mutation-id']).digest('hex')+'.json');
+    let journal=await readJournal(journalPath),prior=Boolean(journal);
+    if(journal)check(journal.digest===digest,'mutation ID reused with conflicting digest');
+    else {journal={digest,attempted:false,issue:null};await durableJSON(journalPath,journal,true);}
+    const creation=`CLOWDER_LINEAR_CREATION v1 id=${r['mutation-id']} sha256=${digest}`;
+    let item;
+    if(r.operation==='create') {
+      // Always search the complete project, even when a journal already knows the UUID.
+      const rows=await this.pages('list_issues',{project:this.scope.project.id,team:this.scope.team.id,query:`CLOWDER_LINEAR_CREATION v1 id=${r['mutation-id']} `,includeArchived:true,fields:FIELDS},'issues');
+      const prefix=`CLOWDER_LINEAR_CREATION v1 id=${r['mutation-id']} `;
+      const matches=[];
+      for(const row of rows) {
+        const raw=await this.tool('get_issue',{id:row.uuid??row.id,fields:FIELDS});
+        check(typeof raw.description==='string','malformed creation search result');
+        const markers=raw.description.split('\n').filter(line=>line.startsWith(prefix));
+        for(const marker of markers)check(marker===creation,'creation ID has conflicting digest');
+        if(markers.length) {check(markers.length===1,'duplicate creation marker');matches.push(this.normalize(raw));}
+      }
+      check(matches.length<=1,'duplicate creation markers require reconciliation');
+      if(journal.issue) {
+        item=await this.readItem(journal.issue);
+        const raw=await this.tool('get_issue',{id:item.id,fields:FIELDS});
+        check(raw.description.endsWith('\n\n'+creation),'journal issue lost creation marker');
+        check(!matches.length||matches[0].id===item.id,'creation journal/search disagreement');
+      } else if(matches.length) {item=matches[0];journal.issue=item.id;await durableJSON(journalPath,journal);}
+      else {
+        check(!journal.attempted,'ambiguous create is not indexed, retry later, never create again');
+        journal.attempted=true;await durableJSON(journalPath,journal);
+        const target=r.target;
+        const result=await this.saveIssue({title:target.summary,description:target.description+'\n\n'+creation,team:target.team,project:target.project,milestone:target.milestone,parentId:target.parent,state:this.scope.statuses['To Do'].id,addLabels:target.labels});
+        const identity=result.uuid??result.id;check(typeof identity==='string','create reply missing issue identity');
+        // Persist the identity before a fallible verification read.
+        journal.issue=identity;await durableJSON(journalPath,journal);
+        item=await this.readItem(identity);
+      }
+      check(equal(stateOf(item),r.target),'created issue differs from exact target');
+    } else {
+      item=await this.readItem(r['item-reference']);
+      if(journal.issue)check(journal.issue===item.id,'mutation item identity drift');
+      else {journal.issue=item.id;await durableJSON(journalPath,journal);}
+    }
+    const bodies=recordBodies(r,digest), records=await this.records(item.id,r['mutation-id'],bodies);
+    let mode=records.completion?'replayed':(prior||records.intent?'recovered':'applied');
+    if(records.completion)check(records.intent,'completion without intent');
+    if(r.operation!=='create') {
+      if(!records.intent)check(equal(stateOf(item),r.expected),'stale source snapshot');
+      else check(compatible(stateOf(item),r.expected,r.target),'state drift after intent');
+    }
+    if(records.completion)check(equal(stateOf(item),r.target),'completed mutation target drift');
+    if(r.closure)await this.validateClosure(item,r);
+    if(!records.intent) {
+      await this.saveComment({issueId:item.id,body:bodies.intent});
+      const verified=await this.records(item.id,r['mutation-id'],bodies);check(verified.intent&&!verified.completion,'intent did not verify');
+    }
+    if(!records.completion) {
+      item=await this.readItem(item.id);
+      if(r.operation!=='create')check(compatible(stateOf(item),r.expected,r.target),'source changed after intent');
+      else check(equal(stateOf(item),r.target),'created issue changed after intent');
+      if(r.operation!=='comment'&&r.operation!=='create'&&!equal(stateOf(item),r.target))item=await this.writeTarget(item,r);
+      if(r.operation==='comment') {
+        const commentBody=`CLOWDER_LINEAR_COMMENT v1 id=${r['mutation-id']} sha256=${digest}\n${r.body}`;
+        let comments=await this.comments(item.id);
+        const matches=comments.filter(c=>c.body.startsWith(`CLOWDER_LINEAR_COMMENT v1 id=${r['mutation-id']} `));
+        check(matches.length<=1&&matches.every(c=>c.body===commentBody),'conflicting or duplicate user comment');
+        if(!matches.length)await this.saveComment({issueId:item.id,body:commentBody});
+        comments=await this.comments(item.id);check(comments.filter(c=>c.body===commentBody).length===1,'user comment did not verify');
+      }
+      item=await this.readItem(item.id);check(equal(stateOf(item),r.target),'target snapshot verification failed');
+      await this.saveComment({issueId:item.id,body:bodies.completion});
+    }
+    const finalRecords=await this.records(item.id,r['mutation-id'],bodies);
+    check(finalRecords.intent&&finalRecords.completion,'durable completion did not verify');
+    item=await this.readItem(item.id);check(equal(stateOf(item),r.target),'target changed during completion');
+    if(r.operation==='comment') {
+      const comments=await this.comments(item.id),prefix=`CLOWDER_LINEAR_COMMENT v1 id=${r['mutation-id']} `;
+      const matches=comments.filter(c=>c.body.startsWith(prefix));
+      check(matches.length===1&&matches[0].body===`CLOWDER_LINEAR_COMMENT v1 id=${r['mutation-id']} sha256=${digest}\n${r.body}`,'completed user comment drift');
+    }
+    const receipt={'schema-version':1,kind:'clowder-linear-mutation-receipt',provider:'linear',result:'passed','mutation-id':r['mutation-id'],'request-digest':digest,operation:r.operation,actor:r.actor,item:{id:item.id,identifier:item.identifier},source:r.expected?redactState(r.expected):null,target:redactState(r.target),reason:r.reason,evidence:r.evidence,'next-action':r['next-action'],records:{intent:finalRecords.intent.id,completion:finalRecords.completion.id},mode,'generated-at':new Date().toISOString()};
+    await validateSchema('linear-mutation-receipt',receipt);await durableJSON(receiptPath,receipt,true);return receipt;
+  }
+  async saveIssue(args) {
+    const result=await this.tool('save_issue',args);
+    check(object(result)&&typeof result.id==='string'&&result.id&&(result.uuid===undefined||uuid(result.uuid)),'malformed save_issue identity');
+    if(args.id)check([result.id,result.uuid].includes(args.id),'save_issue identity drift');
+    return result;
+  }
+  async saveComment(args) {
+    const result=await this.tool('save_comment',args);
+    check(object(result)&&uuid(result.id)&&(result.body===undefined||result.body===args.body),'malformed save_comment identity or content');
+    return result;
+  }
+  async comments(issueId) {
+    const comments=await this.pages('list_comments',{issueId},'comments');
+    for(const c of comments)check(uuid(c.id)&&typeof c.body==='string','malformed comment');return comments;
+  }
+  async records(issueId,mutationId,bodies) {
+    const comments=await this.comments(issueId),result={};
+    for(const kind of ['intent','completion']) {
+      const prefix=`CLOWDER_LINEAR_MUTATION_${kind.toUpperCase()} v1 id=${mutationId} `;
+      const matching=comments.filter(c=>c.body.split('\n').some(line=>line.startsWith(prefix)));
+      check(matching.length<=1&&matching.every(c=>c.body===bodies[kind]),`duplicate or conflicting durable ${kind}`);
+      result[kind]=matching[0]??null;
+    }
+    return result;
+  }
+  async writeTarget(item,r) {
+    const to=r.target,args={id:item.id};
+    if(r.operation==='edit') {
+      const raw=await this.tool('get_issue',{id:item.id,fields:FIELDS});
+      check(equal(stateOf(this.normalize(raw)),stateOf(item)),'content changed before edit');
+      const marker=raw.description.split('\n').find(l=>l.startsWith('CLOWDER_LINEAR_CREATION '));
+      args.title=to.summary;args.description=to.description+(marker?'\n\n'+marker:'');
+    } else if(r.operation==='relationship')args.parentId=to.parent;
+    else {
+      args.state=this.scope.statuses[to.status].id;
+      args.addLabels=to.labels.filter(id=>!item.labels.includes(id));
+      args.removeLabels=item.labels.filter(id=>!to.labels.includes(id));
+    }
+    await this.saveIssue(args);
+    const after=await this.readItem(item.id);check(equal(stateOf(after),to),'partial provider write, retry identical request');return after;
+  }
+  async validateClosure(item,r) {
+    const children=await this.pages('list_issues',{project:this.scope.project.id,team:this.scope.team.id,parentId:item.id,includeArchived:true,fields:FIELDS},'issues');
+    check(children.length>0,'cannot close Feature without Subfeatures');
+    for(const child of children) {
+      const sub=await this.readItem(child.uuid??child.id);
+      check(sub['work-type']==='Subfeature'&&sub.parent===item.id&&sub.status==='Done'&&sub['lifecycle-phase']==='Complete','unfinished or invalid Feature child');
+      const bugs=await this.pages('list_issues',{project:this.scope.project.id,team:this.scope.team.id,parentId:sub.id,includeArchived:true,fields:FIELDS},'issues');
+      for(const row of bugs) {
+        const bug=await this.readItem(row.uuid??row.id);
+        check(bug['work-type']==='Bug'&&bug.parent===sub.id&&bug.status==='Done'&&bug['lifecycle-phase']==='Complete','unfinished or invalid Bug');
+        const nested=await this.pages('list_issues',{project:this.scope.project.id,team:this.scope.team.id,parentId:bug.id,includeArchived:true,fields:FIELDS},'issues');
+        check(nested.length===0,'Bug cannot have decomposition children');
+      }
+    }
+    await this.verifyClosure({repo:this.repo,item,closure:r.closure,runCommand:this.runCommand});
+  }
+
+}
+
+export async function verifyFeatureClosure({repo,item,closure,runCommand=run}) {
+  const receiptPath=await externalPath(repo,closure.receipt,true),source=await readPlain(receiptPath);
+  check(createHash('sha256').update(source).digest('hex')===closure.sha256,'closure receipt digest mismatch');
+  let receipt;try {receipt=JSON.parse(source);}catch {throw new Error('invalid closure receipt JSON');}
+  check(receipt['schema-version']===1&&receipt.kind==='clowder-ready-for-merge-receipt'&&receipt.result==='passed','Feature closure requires passed Ready for Merge receipt');
+  check(equal(Object.keys(receipt).sort(),['schema-version','kind','result','generated-at','repository','tracker-provider','tracker-id','pull-request','review-evidence','reviewed-code-head','final-pull-request-head','attestation-revision','required-checks'].sort())&&['clowder-attestation','github-approval'].includes(receipt['review-evidence']),'invalid neutral gate receipt shape');
+  check(receipt['tracker-provider']==='linear'&&receipt['tracker-id']===item.identifier&&!Object.hasOwn(receipt,'jira-feature')&&receipt['pull-request']===closure['pull-request'],'closure receipt item or pull request mismatch');
+  check(typeof receipt['final-pull-request-head']==='string'&&/^[a-f0-9]{40}$/.test(receipt['final-pull-request-head'])&&typeof receipt['reviewed-code-head']==='string'&&/^[a-f0-9]{40}$/.test(receipt['reviewed-code-head'])&&typeof receipt['attestation-revision']==='string'&&/^[a-f0-9]{64}$/.test(receipt['attestation-revision']),'closure receipt missing verified revision evidence');
+  check(Array.isArray(receipt['required-checks'])&&receipt['required-checks'].length>0&&receipt['required-checks'].every(c=>typeof c.name==='string'&&c.result==='passed'),'closure receipt contains failed checks');
+  const config=YAML.parse(await readPlain(path.join(repo,'.clowder/project.yaml')));
+  check(config.github?.repository&&closure['pull-request'].startsWith(`https://github.com/${config.github.repository}/pull/`),'closure pull request repository mismatch');
+  const required=config.quality?.['required-checks'];
+  check(Array.isArray(required)&&required.every(name=>receipt['required-checks'].some(c=>c.name===name&&c.result==='passed')),'closure receipt missing configured checks');
+  let pr;try {pr=JSON.parse((await runCommand('gh',['pr','view',closure['pull-request'],'--json','state,headRefOid,mergedAt,reviewDecision'],{cwd:repo,maxBuffer:1048576})).stdout);}catch {throw new Error('could not verify merged pull request');}
+  check(pr.state==='MERGED'&&typeof pr.mergedAt==='string'&&pr.mergedAt&&pr.headRefOid===receipt['final-pull-request-head'],'Feature pull request must be merged at the verified final head');
+  check(receipt.repository===config.github.repository&&receipt['review-evidence']===config.github['review-evidence'],'closure receipt repository or review policy drift');
+  check(pr.reviewDecision!=='CHANGES_REQUESTED'&&(config.github['review-evidence']!=='github-approval'||pr.reviewDecision==='APPROVED'),'closure review policy is not satisfied');
+  const commentMatch=/^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/([0-9]+)#issuecomment-([0-9]+)$/.exec(closure['receipt-comment']);
+  check(commentMatch&&commentMatch[1]===config.github.repository&&closure['receipt-comment'].split('#')[0]===closure['pull-request'],'invalid receipt comment URL');
+  let published;try {published=JSON.parse((await runCommand('gh',['api',`repos/${config.github.repository}/issues/comments/${commentMatch[3]}`],{cwd:repo,maxBuffer:1048576})).stdout);}catch {throw new Error('could not verify published gate receipt');}
+  check(published.html_url===closure['receipt-comment']&&published.issue_url===`https://api.github.com/repos/${config.github.repository}/issues/${commentMatch[2]}`&&published.body===source,'published Ready for Merge receipt differs from exact local receipt');
+  const generated=Date.parse(receipt['generated-at']),created=Date.parse(published.created_at),updated=Date.parse(published.updated_at),merged=Date.parse(pr.mergedAt);
+  check([generated,created,updated,merged].every(Number.isFinite)&&generated<=created&&created<=updated&&updated<=merged,'gate receipt must be generated and published unchanged before merge');
+
+}
+
+function stateOf({id:_id,identifier:_identifier,...state}) {return state;}
+function compatible(actual,from,to) {return Object.keys(from).every(k=>equal(actual[k],from[k])||equal(actual[k],to[k]));}
+function redactState(state) {
+  const {summary,description,...rest}=state;
+  return {...rest,'summary-sha256':createHash('sha256').update(summary).digest('hex'),'description-sha256':createHash('sha256').update(description).digest('hex')};
+}
+function recordBodies(r,digest) {
+  const data=canonical({operation:r.operation,actor:r.actor,source:r.expected?redactState(r.expected):null,target:redactState(r.target),reason:r.reason,evidence:r.evidence,'next-action':r['next-action']});
+  return Object.fromEntries(['intent','completion'].map(kind=>[kind,`CLOWDER_LINEAR_MUTATION_${kind.toUpperCase()} v1 id=${r['mutation-id']} sha256=${digest}\n${data}`]));
+}
+const validators=new Map();
+async function validateSchema(name,value) {
+  if(!validators.has(name)) {
+    const source=JSON.parse(await fs.readFile(new URL(`../schemas/${name}.schema.json`,import.meta.url),'utf8'));
+    validators.set(name,new Ajv2020({strict:true,allErrors:true}).compile(source));
+  }
+  check(validators.get(name)(value),`${name} schema validation failed`);
+}
+function within(file,root) {const relative=path.relative(root,file);return relative===''||(!relative.startsWith('..'+path.sep)&&relative!=='..'&&!path.isAbsolute(relative));}
+function forbidSensitive(file) {check(!path.resolve(file).split(path.sep).some(part=>part==='.env'||part.startsWith('.env.')),'sensitive file paths are forbidden');}
+async function externalPath(repo,file,existing) {
+  check(typeof file==='string'&&file,'external file path required');forbidSensitive(file);
+  const absolute=path.resolve(file),parent=await fs.realpath(path.dirname(absolute)),resolved=path.join(parent,path.basename(absolute));
+  check(!within(resolved,await fs.realpath(repo)),'request and receipt paths must be outside the product repository');
+  let stat;try {stat=await fs.lstat(resolved);}catch(e){if(e.code!=='ENOENT')throw e;}
+  if(existing)check(stat?.isFile()&&!stat.isSymbolicLink()&&stat.nlink===1,'request must be a regular non-symbolic file');
+  else check(!stat,'receipt path already exists');
+  return resolved;
+}
+async function readPlain(file) {
+  forbidSensitive(file);
+  const handle=await fs.open(file,constants.O_RDONLY|constants.O_NOFOLLOW);
+  try {
+    const stat=await handle.stat();check(stat.isFile()&&stat.nlink===1&&stat.size<=1048576,'unsafe or oversized input file');
+    return await handle.readFile('utf8');
+  }finally {await handle.close();}
+}
+async function runtimeDirectory(repo) {
+  repo=await fs.realpath(repo);
+  const relative='.clowder/runtime/linear-creation';
+  const ignored=await run('git',['-C',repo,'check-ignore','--no-index','--',relative+'/probe.json']).then(()=>true,()=>false);
+  check(ignored,'Linear runtime journal must be Git ignored before mutations');
+  let current=repo;
+  for(const part of relative.split('/')) {
+    current=path.join(current,part);
+    try {await fs.mkdir(current,{mode:0o700});}catch(e){if(e.code!=='EEXIST')throw e;}
+    const stat=await fs.lstat(current);check(stat.isDirectory()&&!stat.isSymbolicLink(),'runtime journal path must not contain symbolic links');
+  }
+  return current;
+}
+async function syncDirectory(directory) {
+  const handle=await fs.open(directory,constants.O_RDONLY);try {await handle.sync();}finally {await handle.close();}
+}
+async function durableJSON(file,value,exclusive=false) {
+  if(exclusive) {
+    const handle=await fs.open(file,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600);
+    try {await handle.writeFile(JSON.stringify(value)+'\n');await handle.sync();}finally {await handle.close();}
+  } else {
+    const stat=await fs.lstat(file);check(stat.isFile()&&!stat.isSymbolicLink()&&stat.nlink===1,'unsafe journal file');
+    const temporary=file+`.${process.pid}.tmp`;
+    const handle=await fs.open(temporary,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600);
+    try {await handle.writeFile(JSON.stringify(value)+'\n');await handle.sync();}finally {await handle.close();}
+    await fs.rename(temporary,file);
+  }
+  await syncDirectory(path.dirname(file));
+}
+async function readJournal(file) {
+  let text;try {text=await readPlain(file);}catch(e){if(e.code==='ENOENT')return null;throw e;}
+  let value;try {value=JSON.parse(text);}catch {throw new Error('malformed mutation journal');}
+  check(object(value)&&equal(Object.keys(value).sort(),['attempted','digest','issue'])&&/^[a-f0-9]{64}$/.test(value.digest)&&typeof value.attempted==='boolean'&&(value.issue===null||typeof value.issue==='string'),'invalid mutation journal');return value;
+}
+
+async function main(signal) {
+  const args=process.argv.slice(2),values={};
+  for(let i=0;i<args.length;i++) {
+    const key=args[i];
+    check(['--repo','--request','--receipt','--read','--search','--discover'].includes(key)&&!Object.hasOwn(values,key),'invalid adapter arguments');
+    if(key==='--discover')values[key]=true;
+    else {check(args[i+1]!==undefined,'adapter argument value missing');values[key]=args[++i];}
+  }
+  check(['--request','--read','--search','--discover'].filter(k=>Object.hasOwn(values,k)).length===1,'select exactly one adapter operation');
+  const repo=await fs.realpath(values['--repo']??process.cwd());
+  const configPath=path.join(repo,'.clowder/project.yaml');
+  const config=YAML.parse(await readPlain(configPath));
+  check(config?.tracker?.provider==='linear'&&!config.jira&&config.linear?.integration==='mcp','repository must select only Linear with integration mcp');
+  const adapter=new LinearAdapter({repo,config:config.linear,signal});
+  if(values['--discover']) {
+    const s=await adapter.discoverScope();
+    process.stdout.write(JSON.stringify({ok:true,provider:'linear',project:{id:s.project.id,name:s.project.name},team:{id:s.team.id,key:s.team.key},statuses:s.statuses,phases:s.phases,types:s.types,milestones:s.milestones})+'\n');return;
+  }
+  if(values['--read']) {process.stdout.write(JSON.stringify(await adapter.readItem(values['--read']))+'\n');return;}
+  if(values['--search']!==undefined) {process.stdout.write(JSON.stringify(await adapter.searchItems(values['--search']))+'\n');return;}
+  const file=await externalPath(repo,values['--request'],true);
+  let request;try {request=JSON.parse(await readPlain(file));}catch {throw new Error('invalid mutation request JSON');}
+  const receipt=await adapter.mutate(request,{receiptPath:values['--receipt']});
+  process.stdout.write(JSON.stringify({ok:true,provider:'linear',item:receipt.item,'mutation-id':receipt['mutation-id'],digest:receipt['request-digest'].slice(0,12),mode:receipt.mode,receipt:values['--receipt']})+'\n');
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
+  const controller=new AbortController(),interrupt=()=>controller.abort();
+  process.on('SIGINT',interrupt);process.on('SIGTERM',interrupt);
+  try {await main(controller.signal);}catch(error) {process.stderr.write(`clowder: Linear adapter: ${error.message}\n`);process.exitCode=1;}
+  finally {process.removeListener('SIGINT',interrupt);process.removeListener('SIGTERM',interrupt);}
+}

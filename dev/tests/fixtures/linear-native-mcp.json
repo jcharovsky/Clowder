@@ -1,0 +1,71 @@
+{
+  "get_project": {
+    "id": "P-TEAM-1",
+    "uuid": "00000000-0000-4000-8000-000000000002",
+    "name": "Scope",
+    "teams": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "name": "Team",
+        "key": "TEAM"
+      }
+    ]
+  },
+  "save_milestone": {
+    "id": "00000000-0000-4000-8000-000000000003",
+    "name": "Epic",
+    "progress": 0
+  },
+  "save_issue": {
+    "id": "TEAM-1",
+    "uuid": "00000000-0000-4000-8000-000000001001"
+  },
+  "get_issue": {
+    "id": "TEAM-1",
+    "uuid": "00000000-0000-4000-8000-000000001001",
+    "title": "Disposable protocol fixture",
+    "description": "Disposable protocol fixture.",
+    "status": "Todo",
+    "labels": [],
+    "teamId": "00000000-0000-4000-8000-000000000001",
+    "projectId": "00000000-0000-4000-8000-000000000002",
+    "parentId": null,
+    "projectMilestone": {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Epic"
+    }
+  },
+  "list_issue_labels": {
+    "labels": [
+      {
+        "id": "00000000-0000-4000-8000-000000000100",
+        "name": "Intake",
+        "parent": "Phases",
+        "parentGroupType": "singleSelect",
+        "archivedAt": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000010",
+        "name": "Phases",
+        "isGroup": true,
+        "groupType": "singleSelect",
+        "archivedAt": null
+      }
+    ],
+    "hasNextPage": false
+  },
+  "save_comment": {
+    "id": "00000000-0000-4000-8000-000000000800",
+    "body": "Disposable protocol fixture."
+  },
+  "list_comments": {
+    "comments": [
+      {
+        "id": "00000000-0000-4000-8000-000000000800",
+        "body": "Disposable protocol fixture.",
+        "parentId": null
+      }
+    ],
+    "hasNextPage": false
+  }
+}
