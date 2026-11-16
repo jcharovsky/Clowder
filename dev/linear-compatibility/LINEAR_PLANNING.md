@@ -6,7 +6,7 @@ Only Product Manager creates or refines milestone Epic groupings. Submit a `clow
 
 ## Public interfaces
 
-`LinearPlanningAdapter({repo, config, callTool})` accepts the Linear configuration section and the same injectable official MCP boundary as `LinearAdapter`. Its public methods are `readMilestone(uuid)` and `mutate(request, {receiptPath})`. Discovery uses the issue adapter's canonical metadata validation, including project/team membership, states, and managed label groups. A project with no milestone can receive its first explicit planning mutation.
+`LinearPlanningAdapter({repo, config, callTool})` accepts the Linear configuration section and the same injectable official MCP boundary as `LinearAdapter`. Its public methods are `readMilestone(uuid)` and `mutate(request, {receiptPath})`. Discovery uses the issue adapter's canonical metadata validation, including project/team membership, states, and managed label groups. Configured phase/type groups and required children must be active, with absent or null `retiredAt` and `archivedAt`. Unusable managed metadata blocks planning before writes, without restoring or provisioning labels. A project with no milestone can receive its first explicit planning mutation.
 
 ```sh
 node scripts/linear-adapter.mjs --repo /path/to/product --discover

@@ -14,7 +14,7 @@ export async function checkLinearHealth({repo,config,runCommand=run,callTool}) {
  if(server.name!=='linear'||server.enabled!==true||server.transport?.type!=='streamable_http'||server.transport.url!==config['mcp-endpoint'])throw Error('Configured linear server must be enabled and use https://mcp.linear.app/mcp with streamable HTTP. Inspect codex mcp get linear.');
  const adapter=new LinearAdapter({repo,config,callTool});
  let scope;
- try {scope=await adapter.discoverScope();}catch(error){throw Error(`Linear metadata validation failed: ${error.message}. Authenticate with codex mcp login linear. Verify the installed Codex experimental app-server protocol, project/team access, seven exact workflow states, and dedicated phase/type label groups in Linear settings.`);}
+ try {scope=await adapter.discoverScope();}catch(error){throw Error(`Linear metadata validation failed: ${error.message}. Authenticate with codex mcp login linear. Verify the installed Codex experimental app-server protocol, project/team access, seven exact workflow states, and active dedicated phase/type label groups with active required children in Linear settings. Retired or archived managed labels are unusable, and Clowder never restores or provisions them.`);}
  if(!scope.milestones.length)throw Error('Configured Linear project has no Epic milestone. Use the explicit Product Manager planning mutation path after configuring canonical metadata.');
  return {ok:true,provider:'linear',project:scope.project.id,team:scope.team.id,milestones:scope.milestones.map(m=>m.id)};
 }

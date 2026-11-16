@@ -15,7 +15,7 @@ Linear uses an existing project as the planning scope and one configured team. A
 
 Every executable issue has one canonical Status and exactly one canonical Lifecycle Phase. The statuses are `To Do`, `Product Manager`, `Architect`, `Developer`, `Tester`, `Reviewer`, and `Done`. The five player states imply exactly one Active Owner. `To Do` is the unowned queue and `Done` is terminal. Default Linear `Todo` does not satisfy `To Do`.
 
-Linear phase labels belong to a dedicated phase group. A distinct type group contains the three managed type labels, defaulting to `Clowder Feature`, `Clowder Subfeature`, and `Clowder Bug`. An optional complete `type-labels` map selects unique native names or UUIDs. The adapter preserves unrelated labels, including default `Feature` and `Bug`. Native planning objects have no issue ownership Status or Lifecycle Phase.
+Linear phase labels belong to a dedicated phase group. A distinct type group contains the three managed type labels, defaulting to `Clowder Feature`, `Clowder Subfeature`, and `Clowder Bug`. An optional complete `type-labels` map selects unique native names or UUIDs. The adapter preserves unrelated labels, including default `Feature` and `Bug`. Native planning objects have no issue ownership Status or Lifecycle Phase. Managed label prerequisites require both groups and all required children to be active, with absent or null `retiredAt` and `archivedAt`. Discovery retains the complete catalog for unrelated historical issue labels and rejects ambiguous active/historical names. A retired label remains discoverable even when archived entries are excluded. Health and both mutation paths validate this before writes, without automatic restore or provisioning.
 
 ## Configuration, onboarding, and health
 

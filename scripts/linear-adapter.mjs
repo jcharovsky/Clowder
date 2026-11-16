@@ -31,6 +31,7 @@ export const reservedLinearMarker = text => /^CLOWDER_LINEAR_(?:CREATION|MUTATIO
 
 function unique(values,description) { check(new Set(values).size===values.length,`duplicate ${description}`); }
 function one(values,predicate,description) { const found=values.filter(predicate);check(found.length===1,`missing or ambiguous ${description}`);return found[0]; }
+function activeLabel(label,description) {check(label.retiredAt==null&&label.archivedAt==null,`${description} ${label.name} is retired or archived, configure an active label`);return label;}
 
 export class LinearAdapter {
   constructor({repo,config,callTool=callLinearTool,verifyClosure=verifyFeatureClosure,runCommand=run,signal}) {
@@ -76,19 +77,19 @@ export class LinearAdapter {
       if(c['status-ids']?.[name]!==undefined)check(c['status-ids'][name]===s.id,'cached status ID drift');statuses[name]=s;
     }
     if(c['status-ids'])check(equal(Object.keys(c['status-ids']).sort(),STATUSES.toSorted()),'incomplete cached status map');
-    const labels=await this.pages('list_issue_labels',{team:team.id,includeGroups:true},'labels');
-    for(const label of labels)check(uuid(label.id)&&typeof label.name==='string'&&(!label.teamId||label.teamId===team.id)&&!label.archivedAt,'invalid or out-of-team label metadata');
-    const phaseGroup=one(labels,l=>l.isGroup===true&&[l.id,l.name].includes(c['phase-label-group']),'phase label group');
-    const typeGroup=one(labels,l=>l.isGroup===true&&[l.id,l.name].includes(c['type-label-group']),'work type label group');
+    const labels=await this.pages('list_issue_labels',{team:team.id,includeGroups:true,includeArchived:true},'labels');
+    for(const label of labels)check(uuid(label.id)&&typeof label.name==='string'&&(!label.teamId||label.teamId===team.id),'invalid or out-of-team label metadata');
+    const phaseGroup=activeLabel(one(labels,l=>l.isGroup===true&&[l.id,l.name].includes(c['phase-label-group']),'phase label group'),'phase label group');
+    const typeGroup=activeLabel(one(labels,l=>l.isGroup===true&&[l.id,l.name].includes(c['type-label-group']),'work type label group'),'work type label group');
     check(phaseGroup.id!==typeGroup.id,'type and phase groups must differ');
     const parentID=l=>l.parentId??(object(l.parent)?l.parent.id:(typeof l.parent==='string'?one(labels,g=>g.isGroup===true&&[g.id,g.name].includes(l.parent),'label parent group').id:undefined));
     const phases={},types={};
-    for(const name of PHASES)phases[name]=one(labels,l=>l.name===name&&parentID(l)===phaseGroup.id&&!l.isGroup,`phase label ${name}`);
+    for(const name of PHASES)phases[name]=activeLabel(one(labels,l=>l.name===name&&parentID(l)===phaseGroup.id&&!l.isGroup,`phase label ${name}`),'phase label');
     const typeNames=c['type-labels']??Object.fromEntries(TYPES.map(name=>[name,`Clowder ${name}`]));
     check(object(typeNames)&&equal(Object.keys(typeNames).sort(),TYPES.toSorted())&&Object.values(typeNames).every(v=>typeof v==='string'&&v.trim()),'invalid canonical type label map');
     unique(Object.values(typeNames),'canonical type mapping');
-    for(const name of TYPES)types[name]=one(labels,l=>[l.id,l.name].includes(typeNames[name])&&parentID(l)===typeGroup.id&&!l.isGroup,`type label ${name}`);
-    for(const managed of [...Object.values(types),...Object.values(phases)])one(labels,l=>l.name===managed.name,`managed label name ${managed.name}, retire or rename duplicates`);
+    for(const name of TYPES)types[name]=activeLabel(one(labels,l=>[l.id,l.name].includes(typeNames[name])&&parentID(l)===typeGroup.id&&!l.isGroup,`type label ${name}`),'work type label');
+    for(const managed of [...Object.values(types),...Object.values(phases)])one(labels,l=>l.name===managed.name,`managed label name ${managed.name}, rename conflicting labels, retirement does not resolve name ambiguity`);
     const milestoneResult=await this.tool('list_milestones',{project:project.id});
     check(!milestoneResult.hasNextPage,'unpageable milestone response');
     const milestones=Array.isArray(milestoneResult)?milestoneResult:milestoneResult.milestones;
@@ -218,8 +219,9 @@ export class LinearAdapter {
       } else if(matches.length) {item=matches[0];journal.issue=item.id;await durableJSON(journalPath,journal);}
       else {
         check(!journal.attempted,'ambiguous create is not indexed, retry later, never create again');
-        journal.attempted=true;await durableJSON(journalPath,journal);
         const target=r.target;
+        for(const id of target.labels)activeLabel(this.scope.labels.find(l=>l.id===id),'new issue label');
+        journal.attempted=true;await durableJSON(journalPath,journal);
         const result=await this.saveIssue({title:target.summary,description:target.description+'\n\n'+creation,team:target.team,project:target.project,milestone:target.milestone,parentId:target.parent,state:this.scope.statuses['To Do'].id,addLabels:target.labels});
         const identity=result.uuid??result.id;check(typeof identity==='string','create reply missing issue identity');
         // Persist the identity before a fallible verification read.

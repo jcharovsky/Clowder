@@ -15,7 +15,7 @@ export function fakeTool(state){return async ({tool,arguments:a})=>{
   case 'list_teams':result={teams:state.teams,hasNextPage:false};break;
   case 'get_project':result=state.project;break;
   case 'list_issue_statuses':result=state.statuses;break;
-  case 'list_issue_labels':result={labels:state.labels,hasNextPage:false};break;
+  case 'list_issue_labels':result={labels:state.labels.filter(l=>a.includeArchived||!l.archivedAt),hasNextPage:false};break;
   case 'list_milestones':result=state.milestones;break;
   case 'get_milestone':result=state.milestones.find(m=>[m.id,m.name].includes(a.query));break;
   case 'save_milestone':{

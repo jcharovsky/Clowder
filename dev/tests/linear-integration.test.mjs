@@ -92,6 +92,13 @@ test('doctor exercises official app-server metadata and fails closed on authenti
  for(const [patch,pattern] of [[{endpoint:'https://other.invalid'},/enabled and use/],[{failure:'auth'},/Authenticate with codex mcp login/],[{failure:'protocol'},/experimental app-server protocol/],[{statuses:serviceState().statuses.filter(s=>s.name!=='Developer')},/canonical status Developer/]]){
   await fs.writeFile(f.stateFile,JSON.stringify({...serviceState(),...patch}));assert.throws(()=>execFileSync('node',[path.join(root,'scripts/linear-health.mjs'),'--repo',f.repo],{env:f.env,stdio:['ignore','pipe','pipe']}),e=>pattern.test(e.stderr.toString())&&!e.stderr.toString().includes('private upstream'));
  }
+ for(const name of ['Phases','Types','Intake','Clowder Feature']){
+  const retired=serviceState();Object.assign(retired.labels.find(l=>l.name===name),{archivedAt:null,retiredAt:'2026-11-16T14:52:01.474Z'});
+  await fs.writeFile(f.stateFile,JSON.stringify(retired));
+  assert.throws(()=>execFileSync('node',[path.join(root,'scripts/linear-health.mjs'),'--repo',f.repo],{env:f.env,stdio:['ignore','pipe','pipe']}),e=>e.status!==0&&e.stderr.toString().includes(`${name} is retired or archived`));
+  assert.throws(()=>f.call('doctor.sh',['--json']),e=>{const report=JSON.parse(e.stdout.toString());return e.status!==0&&report.ok===false&&report.errors.some(message=>message.includes(`${name} is retired or archived`));});
+  assert.equal(JSON.parse(await fs.readFile(f.stateFile)).calls.some(([tool])=>tool.startsWith('save')),false);
+ }
  await fs.writeFile(f.stateFile,JSON.stringify(serviceState()));assert.equal(JSON.parse(f.call('doctor.sh',['--offline','--json'])).ok,true);assert.equal(JSON.parse(await fs.readFile(f.stateFile)).calls.length,0);await assert.rejects(fs.stat(f.stateFile+'.acli'));
 });
 
@@ -109,6 +116,13 @@ test('disposable native charter traverses planning, issue hierarchy, all player 
  const config={...linear().linear,project:s.project.name};
  const result=await runLinearCharter({repo:f.repo,config,directory:path.join(f.temp,'evidence'),callTool:fakeTool(s),runId:'disposable-fixture'});
  assert.equal(result.result,'passed');assert.equal(result.cleanup.length,4);assert.equal(result.cleanup.every(x=>x.status==='Canceled'),true);assert.equal(s.issues[0].status,'To Do');assert.equal(s.milestones.length,2);
+ const labels=structuredClone(s.labels);
+ const rerun=await runLinearCharter({repo:f.repo,config,directory:path.join(f.temp,'rerun-evidence'),callTool:fakeTool(s),runId:'disposable-fixture-rerun'});
+ assert.equal(rerun.result,'passed');assert.equal(rerun.cleanup.length,4);assert.deepEqual(s.labels,labels);
+ assert.equal(s.calls.some(([tool])=>['create_issue_label','retire_issue_label','restore_issue_label'].includes(tool)),false);
+ s.labels.find(l=>l.name==='Phases').retiredAt='2026-11-16T14:52:01.474Z';const writes=s.calls.filter(([tool])=>tool.startsWith('save')).length;
+ await assert.rejects(runLinearCharter({repo:f.repo,config,directory:path.join(f.temp,'retired-evidence'),callTool:fakeTool(s),runId:'disposable-retired'}),/Phases is retired or archived/);
+ assert.equal(s.calls.filter(([tool])=>tool.startsWith('save')).length,writes);
  const bad=serviceState();bad.project.name=s.project.name;bad.statuses=bad.statuses.filter(x=>x.name!=='Developer');await assert.rejects(runLinearCharter({repo:f.repo,config,directory:path.join(f.temp,'blocked'),callTool:fakeTool(bad),runId:'disposable-blocked'}),/canonical status Developer/);assert.equal(bad.calls.some(([tool])=>tool.startsWith('save')),false);
 });
 
