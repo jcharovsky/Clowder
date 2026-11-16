@@ -11,7 +11,7 @@ json=false
 
 usage() {
   cat <<'EOF'
-Usage: recover-feature.sh [--repo PATH] [--worktree-dir PATH] [--json] JIRA-123 feature-slug
+Usage: recover-feature.sh [--repo PATH] [--worktree-dir PATH] [--json] TRACKER-123 feature-slug
 
 Inspect Feature setup state and print recovery actions without changing the repository.
 EOF
@@ -29,17 +29,24 @@ while (($# > 0)); do
   esac
 done
 
-[[ $# -eq 2 ]] || { usage >&2; die "expected Jira key and feature slug"; }
-jira_key=$1
+[[ $# -eq 2 ]] || { usage >&2; die "expected tracker item ID and feature slug"; }
+tracker_id=$1
 slug="$(normalize_slug "$2")"
-valid_jira_key "$jira_key" || die "invalid Jira key: $jira_key"
+reference_provider=""
+if [[ "$tracker_id" == *:* ]]; then
+  reference_provider="${tracker_id%%:*}"
+  tracker_id="${tracker_id#*:}"
+fi
+valid_tracker_id "$tracker_id" || die "invalid tracker item ID: $tracker_id"
 
 repo_path="$(resolve_repo "$repo_path")"
 config="$(repo_config "$repo_path")"
+tracker_provider="$(tracker_provider "$config")"
+[[ -z "$reference_provider" || "$reference_provider" == "$tracker_provider" ]] || die "tracker reference provider does not match project provider"
 prefix="$(yaml_scalar "$config" git.feature-prefix)"
 feature_root="$(yaml_scalar "$config" documents.feature-root)"
 base_branch="$(yaml_scalar "$config" git.base-branch)"
-feature_id="$jira_key-$slug"
+feature_id="$tracker_id-$slug"
 branch="$prefix/$feature_id"
 worktree_parent="${worktree_parent:-$(dirname -- "$repo_path")/.clowder-worktrees}"
 expected_worktree="$worktree_parent/$feature_id"
@@ -65,14 +72,14 @@ fi
 if [[ "$branch_exists" == false && -z "$registered_worktree" && ! -e "$expected_worktree" && ! -e "$base_feature_dir" ]]; then
   state='clean'
   safe_to_retry=true
-  printf -v retry_action '%q --repo %q %q %q' "$SCRIPT_DIR/start-feature.sh" "$repo_path" "$jira_key" "$slug"
+  printf -v retry_action '%q --repo %q %q %q' "$SCRIPT_DIR/start-feature.sh" "$repo_path" "$tracker_id" "$slug"
   actions_json="$(jq -cn --arg action "$retry_action" '[$action]')"
 elif [[ "$branch_exists" == false && -z "$registered_worktree" && -e "$expected_worktree" && ! -e "$base_feature_dir" ]]; then
   state='orphaned-directory'
   safe_to_retry=false
   archive_dir="$repo_path/.clowder/runtime/recovery/$feature_id-orphaned-worktree"
   printf -v archive_action 'mkdir -p %q && mv %q %q' "$(dirname -- "$archive_dir")" "$expected_worktree" "$archive_dir"
-  printf -v retry_action '%q --repo %q %q %q' "$SCRIPT_DIR/start-feature.sh" "$repo_path" "$jira_key" "$slug"
+  printf -v retry_action '%q --repo %q %q %q' "$SCRIPT_DIR/start-feature.sh" "$repo_path" "$tracker_id" "$slug"
   actions_json="$(jq -cn --arg archive "$archive_action" --arg retry "$retry_action" '[$archive, $retry]')"
 elif [[ "$branch_exists" == true && -n "$registered_worktree" && ! -d "$registered_worktree" ]]; then
   state='stale-registration'
@@ -103,8 +110,20 @@ elif [[ "$branch_exists" == true && -z "$registered_worktree" && ! -e "$expected
   actions_json="$(jq -cn --arg action "$recover_action" '[$action]')"
 elif [[ "$branch_exists" == true && -n "$registered_worktree" && -d "$registered_worktree" ]]; then
   feature_dir="$registered_worktree/$feature_root/$feature_id"
+  if [[ -f "$feature_dir/feature.yaml" ]]; then
+    manifest_provider="$(yaml_scalar "$feature_dir/feature.yaml" feature.tracker-provider 2>/dev/null || true)"
+    manifest_id="$(yaml_scalar "$feature_dir/feature.yaml" feature.tracker-id 2>/dev/null || true)"
+    [[ "$manifest_provider" == "$tracker_provider" && "$manifest_id" == "$tracker_id" ]] || die "Feature manifest provider or identity drift, preserve artifacts and reconcile before recovery"
+    if [[ "$tracker_provider" == linear ]]; then
+      for scope_field in project team; do
+        [[ "$(yaml_scalar "$feature_dir/feature.yaml" "feature.tracker-scope.$scope_field" 2>/dev/null || true)" == "$(yaml_scalar "$config" "linear.$scope_field")" ]] || die "Feature manifest Linear scope drift, preserve artifacts and reconcile before recovery"
+      done
+    fi
+  fi
+  tracker_artifact=JIRA_FEATURE.md
+  [[ "$tracker_provider" != linear ]] || tracker_artifact=TRACKER_FEATURE.md
   required_artifacts=(
-    JIRA_FEATURE.md
+    "$tracker_artifact"
     PRD.md
     TECHNICAL_DESIGN.md
     TEST_PLAN.md
@@ -135,7 +154,7 @@ elif [[ "$branch_exists" == true && -n "$registered_worktree" && -d "$registered
       fi
       printf -v remove_action 'git -C %q worktree remove --force %q' "$repo_path" "$registered_worktree"
       printf -v delete_action 'git -C %q branch -D %q' "$repo_path" "$branch"
-      printf -v retry_action '%q --repo %q %q %q' "$SCRIPT_DIR/start-feature.sh" "$repo_path" "$jira_key" "$slug"
+      printf -v retry_action '%q --repo %q %q %q' "$SCRIPT_DIR/start-feature.sh" "$repo_path" "$tracker_id" "$slug"
       actions_json="$(jq -cn --argjson current "$actions_json" --arg remove "$remove_action" --arg delete "$delete_action" --arg retry "$retry_action" '$current + [$remove, $delete, $retry]')"
     else
       printf -v preserve_action 'git -C %q push -u origin %q' "$registered_worktree" "$branch"
@@ -171,6 +190,7 @@ if [[ "$json" == true ]]; then
   jq -n \
     --arg repository "$repo_path" \
     --arg feature "$feature_id" \
+    --arg provider "$tracker_provider" \
     --arg branch "$branch" \
     --arg expected_worktree "$expected_worktree" \
     --arg state "$state" \
@@ -186,6 +206,7 @@ if [[ "$json" == true ]]; then
       kind: "clowder-feature-recovery-assessment",
       repository: $repository,
       feature: $feature,
+      "tracker-provider": $provider,
       branch: $branch,
       "expected-worktree": $expected_worktree,
       state: $state,

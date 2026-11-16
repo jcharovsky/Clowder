@@ -41,6 +41,14 @@ done
 repo_path="$(resolve_repo "$repo_path")"
 config="$(repo_config "$repo_path")"
 
+tracker_provider="$(tracker_provider "$config")"
+if [[ "$tracker_provider" == linear ]]; then
+  if [[ "$json" == true ]]; then
+    exec "$SCRIPT_DIR/linear-mutate.sh" --repo "$repo_path" --request "$request_file" --receipt "$receipt_file" --json
+  fi
+  exec "$SCRIPT_DIR/linear-mutate.sh" --repo "$repo_path" --request "$request_file" --receipt "$receipt_file"
+fi
+
 [[ -f "$request_file" && ! -L "$request_file" ]] || mutation_die "request must be a regular, non-symbolic file: $request_file"
 validate_json "$request_file" || mutation_die "request is not valid JSON: $request_file"
 if path_is_within "$request_file" "$repo_path"; then

@@ -6,7 +6,7 @@
 >
 > : a group of cats
 
-**Clowder** combines a local development methodology with a thin Codex launcher. It coordinates a group of Agents (including a **Product Manager**, an **Architect**, a **Developer**, a **Tester**, and a **Reviewer**) via an **Orchestrator** to work around **1 Feature at a time**, while Jira, Git, pull requests, CI, and versioned artifacts remain the **durable sources of truth** and the user remains as the **Human-in-the-Loop (HITL)**.
+Clowder combines a local development methodology with a thin Codex launcher. An Orchestrator coordinates Product Manager, Architect, Developer, Tester, and Reviewer around **one Feature at a time**. The configured tracker, Git, pull requests, CI, and versioned artifacts are durable sources of truth. The user remains the Human-in-the-Loop (HITL).
 
 ![Clowder Cover](assets/clowder-cover.png)
 
@@ -38,9 +38,38 @@ scripts/onboard.sh \
   --base-branch main
 ```
 
-Onboarding installs the versioned Clowder pre-push guard and configures the consumer clone to **reject direct base-branch updates**. `scripts/doctor.sh` verifies this local guard. Configured review evidence, CI evidence, the **Ready for Merge gate**, its durable pull-request receipt, and **HITL** remain mandatory because the local guard is bypassable. `scripts/jira-mutate.sh` validates, records, applies, rereads, and receipts Jira card creation, metadata editing, linked-parent replacement, Lifecycle Phase changes, and Status handoffs with safe retry behavior.
+Onboarding installs the versioned Clowder pre-push guard and configures the consumer clone to **reject direct base-branch updates**. `scripts/doctor.sh` verifies this local guard. Configured review evidence, CI evidence, the **Ready for Merge gate**, its durable pull-request receipt, and **HITL** remain mandatory because the local guard is bypassable. `scripts/tracker-mutate.sh` selects the configured Jira/ACLI or official Linear/MCP adapter, validates exact state and authority, and emits verified receipts with safe retries.
 
-Complete the generated `.clowder/project.yaml` with the Jira board name, GitHub repository, approval owners, quality commands, required CI checks, and any project-specific risk rules.
+Complete the generated `.clowder/project.yaml` with the selected provider scope, GitHub repository, approval owners, quality commands, required CI checks, and any project-specific risk rules.
+
+Each repository selects exactly one provider and contains only its configuration section. Clowder supports one Linear project and one configured team per consumer repository. Select Linear during onboarding and provide its project and team names:
+
+```sh
+scripts/onboard.sh \
+  --repo /absolute/path/to/product \
+  --name "Product Name" \
+  --provider linear \
+  --linear-project "Product Project" \
+  --linear-team JCH \
+  --base-branch main
+```
+
+Linear uses its native project, milestone, issue, and parent/sub-issue hierarchy. The project is the planning scope, a milestone represents an Epic, and nested issues represent Features, Subfeatures, and Bugs. Configure the seven Clowder workflow states on the Linear team manually because the official MCP server currently exposes state discovery but not state creation. The Linear MCP server is an external prerequisite. Authenticate it in Codex with `codex mcp add linear --url https://mcp.linear.app/mcp` followed by `codex mcp login linear`. Clowder never stores OAuth material or installs either provider integration.
+
+### Linear Requirements
+
+Production setup validates existing Linear configuration without provisioning projects, states, or labels. Configure:
+
+- An existing project associated with the configured team.
+- The exact team states `To Do`, `Product Manager`, `Architect`, `Developer`, `Tester`, `Reviewer`, and `Done`. Default `Todo` does not satisfy this contract.
+- A dedicated Lifecycle Phase label group with every canonical phase label from [the adapter contract](dev/linear-compatibility/LINEAR_ADAPTER.md).
+- A distinct work-type group with `Clowder Feature`, `Clowder Subfeature`, and `Clowder Bug`. The optional `linear.type-labels` map selects other unique names or UUIDs. Unrelated labels, including default `Feature` and `Bug`, remain preserved.
+- At least one project milestone for an Epic grouping. Product Manager creates and refines milestones explicitly through the [typed planning mutation path](dev/linear-compatibility/LINEAR_PLANNING.md).
+- An enabled Codex MCP server named `linear` using `https://mcp.linear.app/mcp`, with `linear.integration: mcp` and the same `linear.mcp-endpoint` in the project configuration.
+
+Run `scripts/doctor.sh --repo /path/to/product --offline` for local configuration checks, then run it without `--offline` to validate endpoint, authentication, project/team membership, milestones, states, and both managed label groups. A missing prerequisite or unsupported experimental Codex app-server protocol fails with remediation. ACLI is not checked or invoked for Linear.
+
+Feature setup accepts `linear:TEAM-123` or the configured provider's public identifier. Linear setup, including `--dry-run`, reads the issue and validates native scope. It creates `TRACKER_FEATURE.md` and a manifest with provider, public ID, and project/team binding. Jira setup retains `JIRA_FEATURE.md`. See [the adapter contract](dev/linear-compatibility/LINEAR_ADAPTER.md) for requests, reads, recovery, and closure evidence.
 
 ### Jira Requirements
 
@@ -89,7 +118,7 @@ scripts/recover-feature.sh --repo /path/to/consumer --json JIRA-123 feature-name
 
 The classifier reports the durable state and exact preservation-first repair actions. It **does not change Git or the filesystem**.
 
-All Jira work-type, Parent, linked-hierarchy, Lifecycle Phase, Status, ownership, and handoff rules live in `JIRA_RULES.md`. The Orchestrator requires `scripts/jira-mutate.sh` for **every supported Jira write** and rejects a mutation or handoff without its **verified receipt**.
+The common contract lives in `TRACKER_RULES.md`, with Jira details in `JIRA_RULES.md` and Linear details in the linked adapter and planning contracts. The Orchestrator requires `scripts/tracker-mutate.sh` for every supported tracker write and rejects mutations or handoffs without verified receipts. Linear merge receipts bind `tracker-provider: linear` and the public `tracker-id`.
 
 ## Develop Clowder
 

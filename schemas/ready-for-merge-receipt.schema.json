@@ -8,7 +8,6 @@
     "result",
     "generated-at",
     "repository",
-    "jira-feature",
     "pull-request",
     "review-evidence",
     "reviewed-code-head",
@@ -43,7 +42,10 @@
       "pattern": "^https://github\\.com/[^/]+/[^/]+/pull/[0-9]+$"
     },
     "review-evidence": {
-      "enum": ["clowder-attestation", "github-approval"]
+      "enum": [
+        "clowder-attestation",
+        "github-approval"
+      ]
     },
     "reviewed-code-head": {
       "type": "string",
@@ -62,7 +64,10 @@
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["name", "result"],
+        "required": [
+          "name",
+          "result"
+        ],
         "properties": {
           "name": {
             "type": "string",
@@ -74,7 +79,65 @@
         },
         "additionalProperties": false
       }
+    },
+    "tracker-provider": {
+      "enum": [
+        "jira",
+        "linear"
+      ]
+    },
+    "tracker-id": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9]*-[0-9]+$"
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "anyOf": [
+    {
+      "required": [
+        "jira-feature"
+      ],
+      "properties": {
+        "jira-feature": {
+          "type": "string"
+        },
+        "tracker-provider": {
+          "const": "jira"
+        }
+      }
+    },
+    {
+      "required": [
+        "tracker-provider",
+        "tracker-id"
+      ],
+      "properties": {
+        "tracker-provider": {
+          "type": "string"
+        },
+        "tracker-id": {
+          "type": "string"
+        }
+      }
+    }
+  ],
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "tracker-provider"
+        ],
+        "properties": {
+          "tracker-provider": {
+            "const": "linear"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "jira-feature": false
+        }
+      }
+    }
+  ]
 }

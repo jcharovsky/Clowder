@@ -233,6 +233,29 @@ valid_jira_key() {
   [[ "$1" =~ ^[A-Z][A-Z0-9]+-[0-9]+$ ]]
 }
 
+valid_tracker_id() {
+  [[ "$1" =~ ^[A-Z][A-Z0-9]*-[0-9]+$ ]]
+}
+
+# Validate identity and native scope through the public adapter read boundary.
+linear_feature_identity() {
+  local repo=$1 reference=$2 value
+  value="$(node "$(clowder_root)/scripts/linear-adapter.mjs" --repo "$repo" --read "$reference")" || return 1
+  jq -e --arg reference "$reference" '.identifier == $reference and .["work-type"] == "Feature" and .parent == null' <<<"$value" >/dev/null || {
+    printf '%s\n' 'clowder: Linear reference must identify a top-level Feature in the configured project/team/milestone' >&2
+    return 1
+  }
+}
+
+tracker_provider() {
+  ruby -r yaml -e '
+    data = YAML.safe_load(File.read(ARGV[0]), aliases: true)
+    provider = data.dig("tracker", "provider")
+    abort "clowder: select exactly one tracker provider and its provider section" unless ["jira", "linear"].include?(provider) && data[provider].is_a?(Hash) && !data.key?(provider == "jira" ? "linear" : "jira")
+    puts provider
+  ' "$1"
+}
+
 valid_lifecycle_phase() {
   case "$1" in
     'Intake'|'Discovery'|'Feature Definition'|'PRD'|'Design'|'Test Planning'|'Ready for Development'|'Orchestration'|'Development'|'Developer Verification'|'Testing'|'Review'|'Remediation'|'Ready for Merge'|'Production'|'Complete'|'Needs Information'|'Rejected') return 0 ;;

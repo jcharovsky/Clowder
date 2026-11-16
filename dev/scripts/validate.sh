@@ -45,9 +45,10 @@ actual_bats="$(bats --version | awk '{ print $2 }')"
 [[ "$actual_bats" == "$expected_bats" ]] || { printf 'Bats version mismatch: expected %s, found %s\n' "$expected_bats" "$actual_bats" >&2; exit 1; }
 
 shellcheck -x -P "$ROOT/scripts:$DEV_ROOT/scripts" "$ROOT"/scripts/*.sh "$ROOT"/scripts/clowder "$ROOT"/scripts/clowder-orchestrator "$DEV_ROOT"/scripts/*.sh
-node --check "$ROOT/scripts/linear-mcp.mjs"
-node --check "$ROOT/scripts/linear-adapter.mjs"
-node --test "$DEV_ROOT/tests/linear-mcp.test.mjs" "$DEV_ROOT/tests/linear-adapter.test.mjs"
+for node_file in "$ROOT"/scripts/linear-*.mjs; do
+  node --check "$node_file"
+done
+node --test "$DEV_ROOT"/tests/linear-*.test.mjs
 bats "$DEV_ROOT"/tests/*.bats
 
 "$DEV_ROOT/tests/run.sh"

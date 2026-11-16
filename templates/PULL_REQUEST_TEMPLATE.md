@@ -2,7 +2,7 @@
 
 ## Mapping
 
-- Jira Feature: JIRA-123.
+- Tracker Feature: JIRA-123.
 - PRD: `docs/features/JIRA-123-feature-name/PRD.md`.
 - Technical Design: `docs/features/JIRA-123-feature-name/TECHNICAL_DESIGN.md`.
 - Test Plan: `docs/features/JIRA-123-feature-name/TEST_PLAN.md`.

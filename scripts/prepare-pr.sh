@@ -56,7 +56,8 @@ if [[ "$require_ready" == true ]]; then
   "$SCRIPT_DIR/check-feature.sh" --repo "$repo_path" --feature "$feature_dir" --gate ready-for-review >/dev/null
 fi
 
-jira_key="$(yaml_scalar "$manifest" feature.jira-key)"
+tracker_id="$(yaml_scalar "$manifest" feature.tracker-id)"
+[[ "$(yaml_scalar "$manifest" feature.tracker-provider)" == "$(tracker_provider "$config")" ]] || die "manifest tracker provider does not match configuration"
 slug="$(yaml_scalar "$manifest" feature.slug)"
 feature_name="$(yaml_scalar "$manifest" feature.name)"
 target="${output:-$feature_dir/PULL_REQUEST.md}"
@@ -79,11 +80,11 @@ fi
 
 if [[ "$target" == "-" ]]; then
   tmp_file="$(mktemp "${TMPDIR:-/tmp}/clowder-pr.XXXXXX")"
-  render_template "$(clowder_root)/templates/PULL_REQUEST_TEMPLATE.md" "$tmp_file" "$jira_key" "$slug" "$feature_name"
+  render_template "$(clowder_root)/templates/PULL_REQUEST_TEMPLATE.md" "$tmp_file" "$tracker_id" "$slug" "$feature_name"
   cat "$tmp_file"
   rm -f -- "$tmp_file"
 else
   mkdir -p "$(dirname -- "$target")"
-  render_template "$(clowder_root)/templates/PULL_REQUEST_TEMPLATE.md" "$target" "$jira_key" "$slug" "$feature_name"
+  render_template "$(clowder_root)/templates/PULL_REQUEST_TEMPLATE.md" "$target" "$tracker_id" "$slug" "$feature_name"
   info "prepared pull-request body: $target"
 fi

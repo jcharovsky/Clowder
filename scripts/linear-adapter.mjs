@@ -25,6 +25,8 @@ function canonical(value) {
   return JSON.stringify(value);
 }
 export const requestDigest = request => createHash('sha256').update(canonical(request)).digest('hex');
+export const reservedLinearMarker = text => /^CLOWDER_LINEAR_(?:CREATION|MUTATION_(?:INTENT|COMPLETION)|COMMENT|PLANNING_LOG)(?:[ \t]|$)/m.test(text);
+
 function unique(values,description) { check(new Set(values).size===values.length,`duplicate ${description}`); }
 function one(values,predicate,description) { const found=values.filter(predicate);check(found.length===1,`missing or ambiguous ${description}`);return found[0]; }
 
@@ -153,7 +155,7 @@ export class LinearAdapter {
     await validateSchema('linear-mutation-request',request);
     const {operation:op,expected:from,target:to,actor}=request;
     this.validateState(to);await this.validateHierarchy(to);
-    check(!to.description.includes('CLOWDER_')&&!to.summary.includes('CLOWDER_')&&!(request.body??'').includes('CLOWDER_'),'reserved marker in user content');
+    check(!reservedLinearMarker(to.description)&&!reservedLinearMarker(to.summary)&&!reservedLinearMarker(request.body??''),'reserved marker in user content');
     if(op==='create') {check(to.status==='To Do','create must enter To Do');return;}
     this.validateState(from);await this.validateHierarchy(from);
     const allowed={edit:['summary','description'],relationship:['parent'],transition:['status','lifecycle-phase','labels'],comment:[]}[op];
@@ -455,3 +457,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
   try {await main(controller.signal);}catch(error) {process.stderr.write(`clowder: Linear adapter: ${error.message}\n`);process.exitCode=1;}
   finally {process.removeListener('SIGINT',interrupt);process.removeListener('SIGTERM',interrupt);}
 }
+
+// Shared transaction primitives keep issue and native planning writes under the
+// same path safeguards, digest rules, journal directory and exclusive lock.
+export {externalPath,readPlain,runtimeDirectory,durableJSON,validateSchema,canonical};

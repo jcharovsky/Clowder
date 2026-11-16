@@ -18,7 +18,7 @@ Help the user understand and operate the installed Clowder version. Treat the cu
 Read only the documents needed for the question:
 
 - Read `README.md` and script `--help` output for installation, startup, onboarding, and command usage.
-- Read `CONTEXT.md` and `JIRA_RULES.md` for terminology, Jira structure, ownership, Status, Lifecycle Phase, and handoffs.
+- Read `CONTEXT.md` and `TRACKER_RULES.md` for common terminology, then `JIRA_RULES.md` or the Linear adapter and planning contracts for the configured provider mapping, ownership, Status, Lifecycle Phase, and handoffs.
 - Read `DEVELOPMENT_WORKFLOW.md` for the end-to-end methodology and approval sequence.
 - Read `ROLE_CONTRACTS.md` and `HANDOFF_PROTOCOL.md` for role boundaries, delegation, and completion records.
 - Read `MODEL_ROUTING.md` for model and reasoning selection.
@@ -34,4 +34,6 @@ Read only the documents needed for the question:
 3. Use read-only diagnostics when evidence is needed. Request mutation only when the user asks to change configuration or state.
 4. State uncertainty or a detected documentation conflict explicitly. Treat executable behavior and validated configuration as stronger evidence than explanatory prose.
 
-This skill provides product help. Use `orchestrate-feature` when the user asks to start or resume Jira Feature work.
+Clowder supports one configured tracker per consumer repository. Jira requires an externally installed and authenticated ACLI. Linear requires an authenticated official MCP server named `linear`. Configure the seven canonical team states manually because the MCP server does not expose state creation. Neither integration is installed by `scripts/install.sh`.
+
+This skill provides product help. Use `orchestrate-feature` when the user asks to start or resume tracker Feature work.

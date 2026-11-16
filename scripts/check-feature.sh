@@ -38,7 +38,9 @@ config="$(repo_config "$repo_path")"
 feature_root="$(yaml_scalar "$config" documents.feature-root)"
 adr_root="$(yaml_scalar "$config" documents.adr-root)"
 prefix="$(yaml_scalar "$config" git.feature-prefix)"
-configured_jira_project="$(yaml_scalar "$config" jira.project-key)"
+tracker_provider="$(tracker_provider "$config")"
+configured_jira_project="$(yaml_scalar "$config" jira.project-key 2>/dev/null || true)"
+configured_linear_project="$(yaml_scalar "$config" linear.project 2>/dev/null || true)"
 current_branch="$(git -C "$repo_path" branch --show-current)"
 [[ -n "$current_branch" ]] || die "the current worktree is detached; a Feature branch is required"
 
@@ -74,6 +76,8 @@ fi
 
 if [[ -f "$manifest" ]]; then
   schema_version="$(yaml_scalar "$manifest" schema-version 2>/dev/null || true)"
+  manifest_provider="$(yaml_scalar "$manifest" feature.tracker-provider 2>/dev/null || true)"
+  tracker_id="$(yaml_scalar "$manifest" feature.tracker-id 2>/dev/null || true)"
   jira_key="$(yaml_scalar "$manifest" feature.jira-key 2>/dev/null || true)"
   slug="$(yaml_scalar "$manifest" feature.slug 2>/dev/null || true)"
   feature_name="$(yaml_scalar "$manifest" feature.name 2>/dev/null || true)"
@@ -84,9 +88,19 @@ if [[ -f "$manifest" ]]; then
   base_revision="$(yaml_scalar "$manifest" feature.base-revision 2>/dev/null || true)"
   manifest_head="$(yaml_scalar "$manifest" feature.head-revision 2>/dev/null || true)"
   [[ "$schema_version" == "1" ]] || add_error "Feature schema: $.schema-version: expected constant 1"
-  [[ -n "$jira_key" ]] || add_error "manifest lacks feature.jira-key"
-  [[ -z "$jira_key" ]] || valid_jira_key "$jira_key" || add_error "Feature schema: $.feature.jira-key is invalid"
-  [[ -z "$jira_key" || "${jira_key%%-*}" == "$configured_jira_project" ]] || add_error "manifest Jira key does not belong to configured project"
+  [[ "$manifest_provider" == "$tracker_provider" ]] || add_error "manifest tracker provider does not match project provider"
+  [[ -n "$tracker_id" ]] || add_error "manifest lacks feature.tracker-id"
+  [[ -z "$tracker_id" ]] || valid_tracker_id "$tracker_id" || add_error "Feature schema: $.feature.tracker-id is invalid"
+  if [[ "$manifest_provider" == jira ]]; then
+    [[ -z "$jira_key" || "$jira_key" == "$tracker_id" ]] || add_error "legacy Jira key does not match tracker ID"
+    [[ -z "$tracker_id" || "${tracker_id%%-*}" == "$configured_jira_project" ]] || add_error "manifest Jira key does not belong to configured project"
+  elif [[ "$manifest_provider" == linear ]]; then
+    [[ "$(yaml_scalar "$manifest" feature.tracker-scope.project 2>/dev/null || true)" == "$configured_linear_project" ]] || add_error "manifest Linear project binding does not match configuration"
+    [[ "$(yaml_scalar "$manifest" feature.tracker-scope.team 2>/dev/null || true)" == "$(yaml_scalar "$config" linear.team)" ]] || add_error "manifest Linear team binding does not match configuration"
+    if ! linear_feature_identity "$repo_path" "$tracker_id"; then add_error "Linear Feature identity or scope validation failed"; fi
+  else
+    add_error "unsupported tracker provider: $manifest_provider"
+  fi
   [[ -n "$slug" ]] || add_error "manifest lacks feature.slug"
   [[ -z "$slug" ]] || valid_slug "$slug" || add_error "Feature schema: $.feature.slug is invalid"
   [[ -n "$feature_name" ]] || add_error "manifest lacks feature.name"
@@ -109,10 +123,10 @@ if [[ -f "$manifest" ]]; then
   fi
 fi
 
-if [[ -n "${jira_key:-}" && -n "${slug:-}" ]]; then
-  expected_branch="$prefix/$jira_key-$slug"
+if [[ -n "${tracker_id:-}" && -n "${slug:-}" ]]; then
+  expected_branch="$prefix/$tracker_id-$slug"
   [[ "$current_branch" == "$expected_branch" ]] || add_error "branch mapping is invalid, expected $expected_branch"
-  [[ "$(basename -- "$feature_dir")" == "$jira_key-$slug" ]] || add_error "Feature directory name does not match Jira key and slug"
+  [[ "$(basename -- "$feature_dir")" == "$tracker_id-$slug" ]] || add_error "Feature directory name does not match tracker ID and slug"
 fi
 
 for artifact in PRD.md TECHNICAL_DESIGN.md TEST_PLAN.md evidence/developer.md evidence/reviewer.md evidence/tester.md; do
@@ -120,7 +134,7 @@ for artifact in PRD.md TECHNICAL_DESIGN.md TEST_PLAN.md evidence/developer.md ev
 done
 
 if [[ -f "$manifest" ]]; then
-  for path in feature.jira-key feature.slug feature.lifecycle-phase feature.branch feature.worktree artifacts.prd artifacts.technical-design artifacts.test-plan; do
+  for path in feature.tracker-provider feature.tracker-id feature.slug feature.lifecycle-phase feature.branch feature.worktree artifacts.prd artifacts.technical-design artifacts.test-plan; do
     yaml_scalar "$manifest" "$path" >/dev/null 2>&1 || add_error "missing manifest field: $path"
   done
   [[ "$(yaml_scalar "$manifest" artifacts.prd 2>/dev/null || true)" == "PRD.md" ]] || add_error "Feature schema: $.artifacts.prd must equal PRD.md"
@@ -356,7 +370,8 @@ if [[ -n "$receipt_path" && ${#errors[@]} -eq 0 ]]; then
     jq -n \
       --arg generated_at "$generated_at" \
       --arg repository "$github_repository" \
-      --arg jira_feature "$jira_key" \
+      --arg tracker_provider "$tracker_provider" \
+      --arg tracker_id "$tracker_id" \
       --arg pull_request "$pull_request" \
       --arg review_evidence "$github_review_evidence" \
       --arg reviewed_head "$reviewed_head" \
@@ -369,17 +384,24 @@ if [[ -n "$receipt_path" && ${#errors[@]} -eq 0 ]]; then
         result: "passed",
         "generated-at": $generated_at,
         repository: $repository,
-        "jira-feature": $jira_feature,
+        "tracker-provider": $tracker_provider,
+        "tracker-id": $tracker_id,
         "pull-request": $pull_request,
         "review-evidence": $review_evidence,
         "reviewed-code-head": $reviewed_head,
         "final-pull-request-head": $final_head,
         "attestation-revision": $attestation_revision,
         "required-checks": $required_checks
-      }' > "$receipt_tmp"
-    mv -- "$receipt_tmp" "$receipt_path"
+      } + (if $tracker_provider == "jira" then {"jira-feature": $tracker_id} else {} end)' > "$receipt_tmp"
+    if ! node "$(clowder_root)/scripts/validate-schema.mjs" "$(clowder_root)/schemas/ready-for-merge-receipt.schema.json" "$receipt_tmp" >/dev/null; then
+      add_error "Ready for Merge receipt schema validation failed"
+    elif ! ln -- "$receipt_tmp" "$receipt_path"; then
+      add_error "Ready for Merge receipt path became unavailable"
+    else
+      receipt_written="$receipt_path"
+    fi
+    rm -f -- "$receipt_tmp"
     trap - EXIT
-    receipt_written="$receipt_path"
   fi
 fi
 

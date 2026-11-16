@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Jira Feature | JIRA-123 |
+| Tracker Feature | JIRA-123 |
 | Risk | R1 |
 | Artifact Status | Draft |
 | PRD revision | 1 |

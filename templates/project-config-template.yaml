@@ -1,6 +1,8 @@
 schema-version: 1
 project:
   name: replace-with-product-name
+tracker:
+  provider: jira
 jira:
   project-key: ABC
   integration: offline

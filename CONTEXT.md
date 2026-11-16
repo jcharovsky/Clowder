@@ -1,47 +1,55 @@
 # Clowder Domain Context
 
-This glossary defines the Jira concepts used by Clowder. Operational rules and validation requirements live in [`JIRA_RULES.md`](JIRA_RULES.md).
+This glossary defines the common domain. [`TRACKER_RULES.md`](TRACKER_RULES.md) defines the shared execution contract and links the provider rules.
+
+## Tracker Provider
+
+The one tracker selected by a consumer repository. Jira and Linear represent the same product outcomes with their native planning and decomposition models.
 
 ## Stage
 
-A Stage is the native Jira Parent for every card in 1 Clowder planning scope. Stage membership is direct and is not inherited through linked work items.
+The planning scope containing Epic groupings and their Features. Jira represents a Stage as the direct native Parent of every card in the scope. Linear represents the scope as a project associated with the configured team.
 
 ## Epic
 
-An Epic groups Features within a Stage. An Epic is not independently implemented through a Feature branch or pull request.
+A grouping of Features within the planning scope. An Epic has no independent Feature branch or pull request. Jira represents it as an Epic card. Linear represents it as a project milestone.
 
 ## Feature
 
-A Feature is the independently shippable product outcome. It owns the PRD, Technical Design, Test Plan, branch, worktree, and pull request.
+An independently shippable product outcome. It owns the PRD, Technical Design, Test Plan, branch, worktree, and pull request. Its identity includes the tracker provider and public item identifier.
 
 ## Subfeature
 
-A Subfeature is a bounded technical or product part of a Feature. It shares the Feature branch, worktree, and pull request, and is not independently released.
+A bounded technical or product part of a Feature. It shares the Feature branch, worktree, and pull request, and is not independently released.
 
 ## Bug
 
-A Bug is a defect card attached to the smallest relevant Subfeature. A Bug is never directly attached to a Feature.
+A defect attached to the smallest relevant Subfeature. A Bug is never directly attached to a Feature.
+
+## Decomposition Parent
+
+The single parent that expresses logical decomposition. Jira uses its custom Child Link. Linear uses native issue parents for Feature → Subfeature → Bug. A Linear Feature belongs to an Epic milestone and has no issue parent.
 
 ## Native Parent
 
-The Jira Parent field that assigns an Epic, Feature, Subfeature, or Bug directly to its Stage.
+For Jira, the Parent field assigns each Epic, Feature, Subfeature, or Bug directly to its Stage. For Linear, an issue's native parent assigns a Subfeature to a Feature or a Bug to a Subfeature.
 
 ## Child Link
 
-The custom Jira linked-work-item relation whose reciprocal labels are `is parent of` and `is child of`. It expresses logical decomposition between Epic, Feature, Subfeature, and Bug cards.
+Jira's custom linked-work-item relation with reciprocal labels `is parent of` and `is child of`. It expresses Epic → Feature → Subfeature → Bug decomposition independently of the native Stage Parent.
 
-## Jira Status
+## Status
 
-The canonical execution owner or queue for a card. Jira maps it to a same-named board column. Clowder operates on Status, not the column.
+The canonical execution owner or queue for a managed issue. `To Do` is unowned, the five player Statuses each identify one Active Owner, and `Done` is terminal. Native Linear planning objects do not have execution ownership Statuses.
 
 ## Status Category
 
-Jira's native grouping for Status values. Jira configuration uses `To Do` for `To Do`, `In Progress` for the 5 player Statuses, and `Done` for `Done`. Clowder does not operate on this field.
+Jira's native grouping for Status values. `To Do` belongs to `To Do`, the five player Statuses belong to `In Progress`, and `Done` belongs to `Done`. This category is separate from Clowder ownership.
 
 ## Lifecycle Phase
 
-Clowder's process progression, stored as the only value in Jira's native Labels field. Multiword phase labels use hyphens. Lifecycle Phase is separate from Jira Status.
+Clowder's process progression, independent from Status. Each managed issue has exactly one canonical phase label. Jira reserves its Labels field for that phase. Linear uses a dedicated phase group and preserves unrelated labels. Multiword phase labels use hyphens. Native Linear planning objects do not have execution phases.
 
 ## Active Owner
 
-The single player role named by the current Jira Status. The Orchestrator coordinates the handoff but never becomes the card owner.
+The single player role named by the current Status. The Orchestrator coordinates handoffs and never becomes the owner.

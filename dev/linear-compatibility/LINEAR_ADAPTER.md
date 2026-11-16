@@ -6,7 +6,7 @@ The Linear adapter uses the authenticated official MCP server through [`linear-m
 
 One repository selects one Linear project and one team. A project supplies the planning scope, and a project milestone supplies the Epic grouping. Only `Feature`, `Subfeature`, and `Bug` are issue work types. Features have no issue parent, Subfeatures have a Feature parent, and Bugs have a Subfeature parent. Every issue and ancestor must belong to the configured project, team, and the same milestone. `Stage` and `Epic` creation requests are rejected. Project and milestone provisioning are outside the issue mutation interface.
 
-Discovery validates the seven canonical Status names and any configured `status-ids` cache. Default Linear states such as `Todo` do not satisfy `To Do`. Lifecycle Phase uses exactly one canonical hyphenated label from the configured phase group. Work type uses exactly one label from the configured type group. The optional `linear.type-labels` map selects native label names or UUIDs for the three canonical types. Its defaults are:
+Discovery validates the seven canonical Status names and any configured `status-ids` cache. Default Linear states such as `Todo` do not satisfy `To Do`. Lifecycle Phase uses exactly one canonical hyphenated label from the configured phase group. The complete exact label list is in [TRACKER_RULES.md](../../TRACKER_RULES.md#canonical-phase-labels). Work type uses exactly one label from the configured type group. The optional `linear.type-labels` map selects native label names or UUIDs for the three canonical types. Its defaults are:
 
 ```yaml
 type-labels:
@@ -82,7 +82,7 @@ For an existing issue, remove `id` and `identifier` from the `readItem` result t
 | `transition` | `status`, `lifecycle-phase`, and the corresponding phase label UUID. |
 | `comment` | No snapshot change. A required `body` contains the user comment. |
 
-A transition preserves all unrelated labels through incremental `addLabels` and `removeLabels`. A creation recovery marker is preserved during description edits. Reserved `CLOWDER_` markers cannot appear in target user content or comment bodies.
+A transition preserves all unrelated labels through incremental `addLabels` and `removeLabels`. A creation recovery marker is preserved during description edits. Lines beginning with the durable `CLOWDER_LINEAR_CREATION`, `CLOWDER_LINEAR_MUTATION_INTENT`, `CLOWDER_LINEAR_MUTATION_COMPLETION`, `CLOWDER_LINEAR_COMMENT`, or `CLOWDER_LINEAR_PLANNING_LOG` markers are reserved in user content and comment bodies. Ordinary environment names such as `CLOWDER_ROOT` and `CLOWDER_LINEAR_LIVE` are allowed.
 
 Player-owned mutations require the source owner as actor. Only the Orchestrator dispatches a queued issue or updates its phase. Queued metadata and hierarchy edits accept the Orchestrator, Product Manager, or Architect. Administrative edits to `Done` require the Orchestrator. `Done` cannot transition, and player-owned issues cannot return to `To Do`.
 

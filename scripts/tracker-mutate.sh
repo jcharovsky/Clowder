@@ -23,7 +23,7 @@ done
 [[ -n "$request_file" && -n "$receipt_file" ]] || { usage >&2; die 'request and receipt paths are required'; }
 repo_path="$(resolve_repo "$repo_path")"
 config="$(repo_config "$repo_path")"
-provider="$(yaml_scalar "$config" tracker.provider 2>/dev/null || printf 'jira')"
+provider="$(tracker_provider "$config")"
 case "$provider" in
   jira)
     args=(--repo "$repo_path" --request "$request_file" --receipt "$receipt_file")

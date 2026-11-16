@@ -6,7 +6,7 @@
 - Complete Technical Design.
 - Approved qualifying ADRs.
 - Complete Test Plan.
-- Valid Feature identity mapping.
+- Valid provider-qualified Feature identity and native scope mapping.
 - Resolved blocking dependencies.
 - Confirmed configured tools and environments.
 
@@ -32,3 +32,5 @@
 - A schema-version `1` Ready for Merge receipt was generated after the successful gate, published unchanged as a pull-request comment, and verified before merge.
 
 Coverage is evidence, not the definition of correctness. The Test Plan selects the applicable automated, manual, exploratory, browser, security, performance, recovery, and operational checks.
+
+Linear Feature setup and gates reread the public issue through the adapter and verify its configured project, team, milestone, type, and native ancestry. Linear manifests bind the selected project/team and contain no Jira key. Ready for Merge receipts identify `tracker-provider` and public `tracker-id`. Linear closure rejects a Jira-only receipt. Legacy Jira receipts remain valid for the Jira adapter. Production readiness requires the seven exact team states and dedicated phase/type groups. Offline validation explicitly skips remote readiness and does not establish authenticated operation.

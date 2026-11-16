@@ -29,4 +29,4 @@ if path_is_within "$request_file" "$repo_path" || path_is_within "$receipt_file"
   die 'request and receipt paths must be outside the product repository'
 fi
 require_command node
-node "$SCRIPT_DIR/linear-adapter.mjs" --repo "$repo_path" --request "$request_file" --receipt "$receipt_file"
+node "$SCRIPT_DIR/linear-write.mjs" --repo "$repo_path" --request "$request_file" --receipt "$receipt_file"

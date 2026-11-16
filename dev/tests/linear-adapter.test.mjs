@@ -328,3 +328,13 @@ test('existing receipt paths created concurrently are preserved',async t=>{
  await assert.rejects(f.adapter.mutate(request('create',state()),{receiptPath:file}),/EEXIST/);
  const {readFile}=await import('node:fs/promises');assert.equal(await readFile(file,'utf8'),'preserve concurrent file');
 });
+
+test('ordinary Clowder environment names are allowed while durable marker lines remain reserved',async t=>{
+ const f=await setup(t);const result=await create(f,'Feature',{description:'Use CLOWDER_ROOT and CLOWDER_LINEAR_LIVE for the documented workflow.'},'environment');
+ const before=snapshot(await f.adapter.readItem(result.item.id));
+ await f.adapter.mutate({...request('comment',before,before,result.item.id),body:'CLOWDER_ROOT configures Clowder. Set CLOWDER_LINEAR_LIVE=1.', 'mutation-id':'environment-comment'},{receiptPath:path.join(f.root,'environment-comment.json')});
+ for(const marker of ['CLOWDER_LINEAR_CREATION','CLOWDER_LINEAR_MUTATION_INTENT','CLOWDER_LINEAR_MUTATION_COMPLETION','CLOWDER_LINEAR_COMMENT','CLOWDER_LINEAR_PLANNING_LOG']){
+  const r={...request('comment',before,before,result.item.id),body:'Ordinary text.\n'+marker+' v1 id=forged', 'mutation-id':'forged-'+marker};
+  await assert.rejects(f.adapter.mutate(r,{receiptPath:path.join(f.root,marker+'.json')}),/reserved marker/);
+ }
+});

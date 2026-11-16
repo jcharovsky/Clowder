@@ -5,7 +5,7 @@
   "required": [
     "schema-version",
     "project",
-    "jira",
+    "tracker",
     "git",
     "github",
     "documents",
@@ -20,13 +20,30 @@
     },
     "project": {
       "type": "object",
-      "required": ["name"],
+      "required": [
+        "name"
+      ],
       "properties": {
         "name": {
           "type": "string",
           "minLength": 1
         }
       }
+    },
+    "tracker": {
+      "type": "object",
+      "required": [
+        "provider"
+      ],
+      "properties": {
+        "provider": {
+          "enum": [
+            "jira",
+            "linear"
+          ]
+        }
+      },
+      "additionalProperties": false
     },
     "jira": {
       "type": "object",
@@ -55,10 +72,24 @@
           "minLength": 1
         },
         "required-columns": {
-          "const": ["To Do", "Product Manager", "Architect", "Developer", "Tester", "Reviewer", "Done"]
+          "const": [
+            "To Do",
+            "Product Manager",
+            "Architect",
+            "Developer",
+            "Tester",
+            "Reviewer",
+            "Done"
+          ]
         },
         "required-work-types": {
-          "const": ["Stage", "Epic", "Feature", "Subfeature", "Bug"]
+          "const": [
+            "Stage",
+            "Epic",
+            "Feature",
+            "Subfeature",
+            "Bug"
+          ]
         },
         "native-parent-field": {
           "const": "parent"
@@ -74,9 +105,131 @@
         }
       }
     },
+    "linear": {
+      "type": "object",
+      "required": [
+        "project",
+        "team",
+        "integration",
+        "mcp-server",
+        "phase-label-group",
+        "type-label-group",
+        "required-statuses",
+        "mcp-endpoint"
+      ],
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1
+        },
+        "team": {
+          "type": "string",
+          "minLength": 1
+        },
+        "integration": {
+          "const": "mcp"
+        },
+        "mcp-server": {
+          "const": "linear"
+        },
+        "phase-label-group": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type-label-group": {
+          "type": "string",
+          "minLength": 1
+        },
+        "required-statuses": {
+          "const": [
+            "To Do",
+            "Product Manager",
+            "Architect",
+            "Developer",
+            "Tester",
+            "Reviewer",
+            "Done"
+          ]
+        },
+        "status-ids": {
+          "type": "object",
+          "required": [
+            "To Do",
+            "Product Manager",
+            "Architect",
+            "Developer",
+            "Tester",
+            "Reviewer",
+            "Done"
+          ],
+          "properties": {
+            "To Do": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            },
+            "Product Manager": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            },
+            "Architect": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            },
+            "Developer": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            },
+            "Tester": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            },
+            "Reviewer": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            },
+            "Done": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "mcp-endpoint": {
+          "const": "https://mcp.linear.app/mcp"
+        },
+        "type-labels": {
+          "type": "object",
+          "required": [
+            "Feature",
+            "Subfeature",
+            "Bug"
+          ],
+          "properties": {
+            "Feature": {
+              "type": "string",
+              "minLength": 1
+            },
+            "Subfeature": {
+              "type": "string",
+              "minLength": 1
+            },
+            "Bug": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "git": {
       "type": "object",
-      "required": ["remote", "base-branch", "feature-prefix"],
+      "required": [
+        "remote",
+        "base-branch",
+        "feature-prefix"
+      ],
       "properties": {
         "remote": {
           "type": "string",
@@ -94,7 +247,9 @@
     },
     "github": {
       "type": "object",
-      "required": ["repository"],
+      "required": [
+        "repository"
+      ],
       "properties": {
         "repository": {
           "type": "string",
@@ -102,14 +257,20 @@
         },
         "review-evidence": {
           "type": "string",
-          "enum": ["clowder-attestation", "github-approval"],
+          "enum": [
+            "clowder-attestation",
+            "github-approval"
+          ],
           "default": "clowder-attestation"
         }
       }
     },
     "documents": {
       "type": "object",
-      "required": ["feature-root", "adr-root"],
+      "required": [
+        "feature-root",
+        "adr-root"
+      ],
       "properties": {
         "feature-root": {
           "type": "string",
@@ -123,19 +284,44 @@
     },
     "quality": {
       "type": "object",
-      "required": ["commands", "required-checks"],
+      "required": [
+        "commands",
+        "required-checks"
+      ],
       "properties": {
         "commands": {
           "type": "object",
-          "required": ["format", "lint", "typecheck", "build", "unit", "integration", "e2e"],
+          "required": [
+            "format",
+            "lint",
+            "typecheck",
+            "build",
+            "unit",
+            "integration",
+            "e2e"
+          ],
           "properties": {
-            "format": { "type": "string" },
-            "lint": { "type": "string" },
-            "typecheck": { "type": "string" },
-            "build": { "type": "string" },
-            "unit": { "type": "string" },
-            "integration": { "type": "string" },
-            "e2e": { "type": "string" }
+            "format": {
+              "type": "string"
+            },
+            "lint": {
+              "type": "string"
+            },
+            "typecheck": {
+              "type": "string"
+            },
+            "build": {
+              "type": "string"
+            },
+            "unit": {
+              "type": "string"
+            },
+            "integration": {
+              "type": "string"
+            },
+            "e2e": {
+              "type": "string"
+            }
           },
           "additionalProperties": {
             "type": "string"
@@ -153,7 +339,9 @@
     },
     "risk": {
       "type": "object",
-      "required": ["rules"],
+      "required": [
+        "rules"
+      ],
       "properties": {
         "rules": {
           "type": "array"
@@ -162,12 +350,25 @@
     },
     "approvals": {
       "type": "object",
-      "required": ["product-owner", "architecture-owner", "residual-risk-owner", "merge-owner"],
+      "required": [
+        "product-owner",
+        "architecture-owner",
+        "residual-risk-owner",
+        "merge-owner"
+      ],
       "properties": {
-        "product-owner": { "type": "string" },
-        "architecture-owner": { "type": "string" },
-        "residual-risk-owner": { "type": "string" },
-        "merge-owner": { "type": "string" }
+        "product-owner": {
+          "type": "string"
+        },
+        "architecture-owner": {
+          "type": "string"
+        },
+        "residual-risk-owner": {
+          "type": "string"
+        },
+        "merge-owner": {
+          "type": "string"
+        }
       },
       "additionalProperties": {
         "type": "string"
@@ -175,14 +376,27 @@
     },
     "models": {
       "type": "object",
-      "required": ["orchestrator", "orchestrator-reasoning", "luna", "terra", "sol", "astra"],
+      "required": [
+        "orchestrator",
+        "orchestrator-reasoning",
+        "luna",
+        "terra",
+        "sol",
+        "astra"
+      ],
       "properties": {
         "orchestrator": {
           "type": "string",
           "minLength": 1
         },
         "orchestrator-reasoning": {
-          "enum": ["low", "medium", "high", "xhigh", "max"]
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
         },
         "luna": {
           "type": "string",
@@ -201,5 +415,69 @@
         }
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "tracker": {
+            "properties": {
+              "provider": {
+                "const": "jira"
+              }
+            },
+            "required": [
+              "provider"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "tracker"
+        ]
+      },
+      "then": {
+        "required": [
+          "jira"
+        ],
+        "properties": {
+          "jira": {
+            "type": "object"
+          },
+          "linear": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "tracker": {
+            "properties": {
+              "provider": {
+                "const": "linear"
+              }
+            },
+            "required": [
+              "provider"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "tracker"
+        ]
+      },
+      "then": {
+        "required": [
+          "linear"
+        ],
+        "properties": {
+          "linear": {
+            "type": "object"
+          },
+          "jira": false
+        }
+      }
+    }
+  ]
 }

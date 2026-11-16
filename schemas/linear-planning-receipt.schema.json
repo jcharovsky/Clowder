@@ -1,0 +1,217 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema-version": {
+      "const": 1
+    },
+    "kind": {
+      "const": "clowder-linear-planning-receipt"
+    },
+    "provider": {
+      "const": "linear"
+    },
+    "result": {
+      "const": "passed"
+    },
+    "mutation-id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    },
+    "request-digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "operation": {
+      "enum": [
+        "create",
+        "edit"
+      ]
+    },
+    "actor": {
+      "const": "Product Manager"
+    },
+    "work-type": {
+      "const": "Epic"
+    },
+    "parent": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "lifecycle-phase": {
+      "type": "null"
+    },
+    "status": {
+      "type": "null"
+    },
+    "scope": {
+      "type": "object",
+      "required": [
+        "project",
+        "team"
+      ],
+      "properties": {
+        "project": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "team": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "item": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "source": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "project",
+            "team",
+            "name-sha256",
+            "description-sha256"
+          ],
+          "properties": {
+            "project": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            },
+            "team": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            },
+            "name-sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "description-sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "target": {
+      "type": "object",
+      "required": [
+        "project",
+        "team",
+        "name-sha256",
+        "description-sha256"
+      ],
+      "properties": {
+        "project": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "team": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "name-sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "description-sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 16384
+    },
+    "evidence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 16384
+      },
+      "uniqueItems": true
+    },
+    "next-action": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 16384
+    },
+    "records": {
+      "type": "object",
+      "required": [
+        "intent",
+        "completion"
+      ],
+      "properties": {
+        "intent": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "completion": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "mode": {
+      "enum": [
+        "applied",
+        "recovered",
+        "replayed"
+      ]
+    },
+    "generated-at": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 16384
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema-version",
+    "kind",
+    "provider",
+    "result",
+    "mutation-id",
+    "request-digest",
+    "operation",
+    "actor",
+    "work-type",
+    "parent",
+    "lifecycle-phase",
+    "status",
+    "scope",
+    "item",
+    "source",
+    "target",
+    "reason",
+    "evidence",
+    "next-action",
+    "records",
+    "mode",
+    "generated-at"
+  ]
+}

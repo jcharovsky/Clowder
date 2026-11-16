@@ -4,7 +4,7 @@ Clowder delivers 1 independently shippable Feature through durable artifacts and
 
 ## Lifecycle
 
-1. Product Manager validates the Jira request, provenance, urgency, and duplicates.
+1. Product Manager validates the tracker request, provenance, urgency, and duplicates.
 2. Product Manager creates or refines 1 independently shippable Feature.
 3. Product Manager authors `PRD.md`, then waits for HITL approval.
 4. Architect authors `TECHNICAL_DESIGN.md` and qualifying ADRs.
@@ -24,17 +24,17 @@ If Feature setup encounters an existing branch, worktree, or artifact directory,
 
 ## Mapping
 
-Every Feature maps to 1 Jira card, Feature directory, PRD, Technical Design, Test Plan, branch, worktree, and pull request. Changes to approved inputs invalidate affected downstream evidence.
+Every Feature maps to 1 provider-qualified tracker issue, Feature directory, PRD, Technical Design, Test Plan, branch, worktree, and pull request. Changes to approved inputs invalidate affected downstream evidence.
 
-Jira Status is the canonical player or queue assignment. A board column is only Jira's UI projection of that Status, so changing the Status moves the card to its corresponding column. Clowder does not operate on columns or Status Categories. `To Do` is an unowned queue and `Done` is terminal. The 5 player Statuses each identify exactly 1 Active Owner. Lifecycle Phase records Clowder process progression as the card's sole Jira label. Multiword phases use hyphens. Lifecycle Phase may advance without a Status change, and a handoff may update both dimensions.
+Status is the canonical player or queue assignment. `To Do` is unowned, the five player Statuses each identify exactly one Active Owner, and `Done` is terminal. Lifecycle Phase is independent. Every issue has exactly one canonical phase label, using hyphens for multiword values. Jira reserves its Labels field for this value. Linear uses a dedicated phase group and preserves unrelated labels.
 
-Jira uses exactly 5 Clowder work types: Stage, Epic, Feature, Subfeature, and Bug. Clowder does not use Task, Story, Sub-task, or any smaller tracked work type. A Stage is the native Parent scope. An Epic groups Features. A Feature is independently shippable. Subfeatures and Bugs are serial child execution cards that share the Feature branch, worktree, and pull request.
+Jira uses Stage, Epic, Feature, Subfeature, and Bug cards. Every non-Stage card names the same Stage directly in Jira's Parent field. The custom `Child` relation expresses Epic → Feature → Subfeature → Bug decomposition with at most one linked parent.
 
-Every Epic, Feature, Subfeature, and Bug has the same Stage in Jira's native Parent field. This Parent relationship is direct and is not inherited. Linked Work Items use the custom `Child` relation, with a maximum of 1 linked parent per card, to express `Epic → Feature → Subfeature → Bug`. A Bug is always linked to a Subfeature, never directly to a Feature.
+Linear uses one existing project as the planning scope and one configured team. A project milestone groups Features as an Epic. Feature → Subfeature → Bug uses native issue parents. Stage and Epic are native planning objects, without issue ownership Status or Lifecycle Phase. Product Manager creates and refines milestone Epics with the typed planning mutation contract. Production onboarding and doctor validate existing configuration and never provision projects, states, or labels.
 
-All player roles may create valid cards and mutate cards they own. Every card creation, summary or description edit, linked `Child` relationship change, Lifecycle Phase change, and Status transition uses `jira-mutate.sh`. The adapter validates card type, Stage Parent, linked-parent cardinality, Bug placement, Status, Lifecycle Phase, actor authority, and exact source state before it records durable intent. It performs the minimum Jira calls, rereads the target state, and emits a successful receipt. `To Do` cards are dispatched from the queue to a first player. For player-owned cards, the current Jira Status identifies the single Active Owner. Only 1 player role executes a child card at a time. The parent Feature remains in `To Do` until every linked child Subfeature and Bug is complete and the Feature gates pass.
+Every issue creation, summary or description edit, decomposition relationship change, phase update, and Status handoff uses `scripts/tracker-mutate.sh`. It selects Jira/ACLI or official Linear/MCP from configuration. The adapter validates exact source state, actor, scope, hierarchy, ownership, and phase before recording durable intent. It rereads the target and durable completion evidence before issuing a successful receipt. Planning writes use a separate typed request through the same dispatcher. See `TRACKER_RULES.md` and its provider contracts.
 
-The Jira adapter is idempotent and recoverable across card creation, metadata edit, linked-parent replacement, label edit, and Status transition failure boundaries. It is not atomic at the Jira API layer because ACLI exposes separate read, comment, create, edit, link, and transition calls. Exactly 1 Active Owner and exclusive use of the adapter are required safety invariants.
+Only one player executes a child card at a time. A Bug belongs under a Subfeature. The parent Feature remains in `To Do` until its children finish and closure evidence verifies. Both adapters provide idempotent recovery rather than server-side compare-and-swap. Exclusive adapter writes, the journal lock on Linear, immediate verification, and one Active Owner remain required controls.
 
 ## Gates
 

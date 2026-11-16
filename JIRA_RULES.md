@@ -72,7 +72,7 @@ Normal creation responsibilities are:
 - The Developer, Tester, or Reviewer creates Bugs under Subfeatures when a defect is discovered.
 - Any role may create another valid card when the current work requires it, subject to the same parent, Status, and handoff checks.
 
-Every card creation uses the `create` operation of `scripts/jira-mutate.sh`. The adapter creates the card in `To Do`, applies exactly 1 Lifecycle Phase label, sets the native Stage Parent when required, creates the linked parent when required, and verifies the resulting hierarchy before returning the new card key.
+Every card creation uses the `create` operation of `scripts/tracker-mutate.sh`. The adapter creates the card in `To Do`, applies exactly 1 Lifecycle Phase label, sets the native Stage Parent when required, creates the linked parent when required, and verifies the resulting hierarchy before returning the new card key.
 
 ## Status and Handoffs
 
@@ -127,7 +127,9 @@ Lifecycle Phase and Status are independent. A role may advance Lifecycle Phase w
 
 ## Deterministic Jira State Mutation
 
-Every Jira card creation, summary or description edit, linked `Child` relationship change, Lifecycle Phase change, and Status transition uses `scripts/jira-mutate.sh`. Direct ACLI create, edit, link, and transition calls are invalid Clowder mutations, except explicit cleanup of disposable integration-test cards.
+The provider-neutral dispatcher selects the preserved `scripts/jira-mutate.sh` ACLI adapter for Jira repositories. The legacy adapter entry point remains available, and its Linear guard routes to MCP without invoking ACLI.
+
+Every Jira card creation, summary or description edit, linked `Child` relationship change, Lifecycle Phase change, and Status transition uses `scripts/tracker-mutate.sh`. Direct ACLI create, edit, link, and transition calls are invalid Clowder mutations, except explicit cleanup of disposable integration-test cards.
 
 The schema-version `1` request supports 4 operations:
 
@@ -170,5 +172,5 @@ Before accepting a Jira mutation or handoff, the Orchestrator verifies:
 - The Labels field contains exactly 1 canonical Lifecycle Phase label and nothing else.
 - The transition is allowed from the current Status.
 - The handoff contains evidence and a receiving action.
-- Every Jira creation, metadata edit, relationship change, Lifecycle Phase change, or Status transition has a successful `jira-mutate.sh` receipt whose mutation ID and request digest match the durable Jira records.
+- Every Jira creation, metadata edit, relationship change, Lifecycle Phase change, or Status transition has a successful Jira adapter receipt whose mutation ID and request digest match the durable Jira records.
 - Parent cards remain open until their linked child work is complete and the Feature gates pass.

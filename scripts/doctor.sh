@@ -50,11 +50,12 @@ else
     while IFS= read -r schema_error; do
       [[ -n "$schema_error" ]] && errors+=("project schema: $schema_error")
     done < <(schema_validation_errors "$root/schemas/project.schema.json" "$config")
-    for path in project.name jira.project-key jira.board-name jira.status-field jira.lifecycle-phase-field jira.native-parent-field jira.child-link-type git.base-branch git.feature-prefix documents.feature-root documents.adr-root; do
+    for path in project.name tracker.provider git.base-branch git.feature-prefix documents.feature-root documents.adr-root; do
       if ! yaml_scalar "$config" "$path" >/dev/null 2>&1; then
         errors+=("missing scalar project field: $path")
       fi
     done
+    tracker_provider_value="$(yaml_scalar "$config" tracker.provider 2>/dev/null || printf 'jira')"
     schema_version_value="$(yaml_scalar "$config" schema-version 2>/dev/null || true)"
     project_name_value="$(yaml_scalar "$config" project.name 2>/dev/null || true)"
     jira_project_value="$(yaml_scalar "$config" jira.project-key 2>/dev/null || true)"
@@ -80,17 +81,32 @@ else
     ' "$config" 2>/dev/null || printf '0')"
     [[ "$schema_version_value" == "1" ]] || errors+=("project schema: $.schema-version: expected constant 1")
     [[ -n "$project_name_value" && "$project_name_value" != *replace-with* ]] || errors+=("project.name is still a placeholder")
-    [[ "$jira_project_value" =~ ^[A-Z][A-Z0-9]+$ ]] || errors+=("jira.project-key is invalid")
-    [[ -n "$jira_board_value" && "$jira_board_value" != *replace-with* ]] || errors+=("jira.board-name is invalid")
-    [[ "$jira_status_field_value" == "status" ]] || errors+=("jira.status-field must identify Jira's native status field")
-    [[ "$jira_lifecycle_field_value" == "labels" ]] || errors+=("jira.lifecycle-phase-field must identify Jira's native labels field")
-    [[ "$jira_columns_value" == '["To Do","Product Manager","Architect","Developer","Tester","Reviewer","Done"]' ]] || errors+=("jira.required-columns must contain the 7 ordered Clowder columns")
-    [[ "$jira_work_types_value" == '["Stage","Epic","Feature","Subfeature","Bug"]' ]] || errors+=("jira.required-work-types must contain Stage, Epic, Feature, Subfeature, and Bug in order")
-    [[ "$jira_parent_field_value" == "parent" ]] || errors+=("jira.native-parent-field must be parent")
-    [[ "$jira_child_link_value" == "Child" ]] || errors+=("jira.child-link-type must be Child")
+    if [[ "$tracker_provider_value" == jira ]]; then
+      [[ "$jira_project_value" =~ ^[A-Z][A-Z0-9]+$ ]] || errors+=("jira.project-key is invalid")
+      [[ -n "$jira_board_value" && "$jira_board_value" != *replace-with* ]] || errors+=("jira.board-name is invalid")
+      [[ "$jira_status_field_value" == "status" ]] || errors+=("jira.status-field must identify Jira's native status field")
+      [[ "$jira_lifecycle_field_value" == "labels" ]] || errors+=("jira.lifecycle-phase-field must identify Jira's native labels field")
+      [[ "$jira_columns_value" == '["To Do","Product Manager","Architect","Developer","Tester","Reviewer","Done"]' ]] || errors+=("jira.required-columns must contain the 7 ordered Clowder columns")
+      [[ "$jira_work_types_value" == '["Stage","Epic","Feature","Subfeature","Bug"]' ]] || errors+=("jira.required-work-types must contain Stage, Epic, Feature, Subfeature, and Bug in order")
+      [[ "$jira_parent_field_value" == "parent" ]] || errors+=("jira.native-parent-field must be parent")
+      [[ "$jira_child_link_value" == "Child" ]] || errors+=("jira.child-link-type must be Child")
+    elif [[ "$tracker_provider_value" == linear ]]; then
+      linear_project_value="$(yaml_scalar "$config" linear.project 2>/dev/null || true)"
+      linear_team_value="$(yaml_scalar "$config" linear.team 2>/dev/null || true)"
+      linear_integration_value="$(yaml_scalar "$config" linear.integration 2>/dev/null || true)"
+      linear_server_value="$(yaml_scalar "$config" linear.mcp-server 2>/dev/null || true)"
+      linear_phase_group_value="$(yaml_scalar "$config" linear.phase-label-group 2>/dev/null || true)"
+      [[ -n "$linear_project_value" && "$linear_project_value" != *replace-with* ]] || errors+=("linear.project is missing or still a placeholder")
+      [[ -n "$linear_team_value" && "$linear_team_value" != *replace-with* ]] || errors+=("linear.team is missing or still a placeholder")
+      [[ "$linear_integration_value" == mcp ]] || errors+=("linear.integration must be mcp")
+      [[ "$linear_server_value" == linear ]] || errors+=("linear.mcp-server must be linear")
+      [[ -n "$linear_phase_group_value" ]] || errors+=("linear.phase-label-group is missing")
+    else
+      errors+=("tracker.provider must be jira or linear")
+    fi
     [[ "$branch_prefix_value" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || errors+=("git.feature-prefix is invalid")
     git check-ref-format --branch "$base_branch_value" >/dev/null 2>&1 || errors+=("git.base-branch is invalid")
-    if [[ "$jira_integration_value" == "offline" || -z "$jira_integration_value" ]]; then
+    if [[ "$tracker_provider_value" == jira && ( "$jira_integration_value" == "offline" || -z "$jira_integration_value" ) ]]; then
       if [[ "$offline" == true ]]; then
         warnings+=("Jira integration is configured as offline; Jira project access, canonical Statuses, work types, and the Lifecycle Phase label field cannot be verified")
       else
@@ -140,7 +156,7 @@ else
   fi
 fi
 
-for file in "$root/.codex/config.toml" "$root/package.json" "$root/package-lock.json" "$root/skill-lock.json" "$root/THIRD_PARTY_NOTICES.md" "$root/schemas/project.schema.json" "$root/schemas/feature.schema.json" "$root/schemas/handoff.schema.json" "$root/templates/pre-push-hook" "$root/CONTEXT.md" "$root/JIRA_RULES.md"; do
+for file in "$root/.codex/config.toml" "$root/package.json" "$root/package-lock.json" "$root/skill-lock.json" "$root/THIRD_PARTY_NOTICES.md" "$root/schemas/project.schema.json" "$root/schemas/feature.schema.json" "$root/schemas/handoff.schema.json" "$root/templates/pre-push-hook" "$root/CONTEXT.md" "$root/TRACKER_RULES.md" "$root/JIRA_RULES.md"; do
   [[ -f "$file" ]] || errors+=("missing Clowder file: ${file#"$root/"}")
 done
 
@@ -267,6 +283,9 @@ for command_name in git ruby jq node; do
 done
 
 if [[ "$offline" == true ]]; then
+  if [[ "${tracker_provider_value:-jira}" == linear && "${linear_integration_value:-}" == mcp ]]; then
+    warnings+=("Linear MCP authentication and project access are skipped in offline mode")
+  fi
   for command_name in codex supacode gh; do
     if ! command -v "$command_name" >/dev/null 2>&1; then
       warnings+=("optional integration unavailable: $command_name")
@@ -276,10 +295,18 @@ else
   for command_name in codex supacode gh; do
     command -v "$command_name" >/dev/null 2>&1 || errors+=("required live integration unavailable: $command_name")
   done
-  if [[ "${jira_integration_value:-}" == "acli" ]]; then
+  if [[ "${tracker_provider_value:-jira}" == jira && "${jira_integration_value:-}" == "acli" ]]; then
     command -v acli >/dev/null 2>&1 || errors+=("required live integration unavailable: acli")
-  elif [[ -n "${jira_integration_value:-}" && "$jira_integration_value" != "offline" ]]; then
+  elif [[ "${tracker_provider_value:-jira}" == jira && -n "${jira_integration_value:-}" && "$jira_integration_value" != "offline" ]]; then
     errors+=("unsupported Jira integration for deterministic health checks: $jira_integration_value")
+  elif [[ "${tracker_provider_value:-jira}" == linear && "${linear_integration_value:-}" == mcp ]]; then
+    if ! command -v node >/dev/null 2>&1; then
+      errors+=("required Linear MCP bridge dependency unavailable: node")
+    elif ! linear_health="$(node "$root/scripts/linear-health.mjs" --repo "$repo_path" 2>&1)"; then
+      errors+=("$linear_health")
+    fi
+  elif [[ "${tracker_provider_value:-jira}" == linear && "${linear_integration_value:-}" == offline ]]; then
+    errors+=("linear.integration must be mcp outside offline mode")
   fi
 
   if command -v codex >/dev/null 2>&1; then
@@ -293,7 +320,7 @@ else
     errors+=("Supacode health probe failed")
   fi
 
-  if [[ "${jira_integration_value:-}" == "acli" ]] && command -v acli >/dev/null 2>&1; then
+  if [[ "${tracker_provider_value:-jira}" == jira && "${jira_integration_value:-}" == "acli" ]] && command -v acli >/dev/null 2>&1; then
     if ! acli jira project view --key "$jira_project_value" --json >/dev/null 2>&1; then
       errors+=("Jira project access probe failed for $jira_project_value")
     fi
