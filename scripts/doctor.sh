@@ -172,9 +172,9 @@ else
   cmp -s "$root/templates/pre-push-hook" "$consumer_pre_push_hook" || errors+=("Clowder direct-push guard differs from the reviewed template")
 fi
 
-for skill_file in "$root/skills/orchestrate-feature/SKILL.md" "$root/skills/verify-feature/SKILL.md" "$root/skills/clowder-help/SKILL.md"; do
-  [[ -f "$skill_file" ]] || errors+=("missing Clowder skill: ${skill_file#"$root/"}")
-done
+while IFS= read -r skill; do
+  [[ -f "$root/skills/$skill/SKILL.md" ]] || errors+=("missing Clowder skill: skills/$skill/SKILL.md")
+done < <(clowder_native_skills)
 
 skill_lock_valid=false
 if [[ -f "$root/skill-lock.json" ]]; then
@@ -259,7 +259,7 @@ for role in product-manager architect developer tester reviewer; do
   fi
 done
 
-for skill in orchestrate-feature verify-feature clowder-help; do
+while IFS= read -r skill; do
   source_skill="$root/skills/$skill/SKILL.md"
   installed_skill_name="$(clowder_skill_install_name "$skill")"
   installed_skill="$codex_home_path/skills/$installed_skill_name/SKILL.md"
@@ -276,7 +276,7 @@ for skill in orchestrate-feature verify-feature clowder-help; do
       errors+=("installed Clowder skill is stale: $installed_skill_name/SKILL.md")
     fi
   fi
-done
+done < <(clowder_native_skills)
 
 for command_name in git ruby jq node python3; do
   command -v "$command_name" >/dev/null 2>&1 || errors+=("required command unavailable: $command_name")

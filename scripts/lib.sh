@@ -123,6 +123,10 @@ skill_tree_matches_lock() {
   done < <(jq -r --arg name "$skill_name" '.skills[$name].files | keys[]' "$lock_file")
 }
 
+clowder_native_skills() {
+  printf '%s\n' clowder-help orchestrate-feature verify-feature verify-feature-ui use-playwright use-linear
+}
+
 clowder_skill_install_name() {
   local skill_name=$1
   case "$skill_name" in

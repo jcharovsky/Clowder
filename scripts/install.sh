@@ -15,7 +15,7 @@ usage() {
   cat <<'EOF'
 Usage: install.sh --codex-home PATH [--link] [--force]
 
-Install pinned Clowder runtime dependencies, 5 role definitions, 3 native skills, and 16 bundled upstream skills.
+Install pinned Clowder runtime dependencies, 5 role definitions, native Clowder skills, and 16 bundled upstream skills.
 Native files may be linked with --link. Integrity-locked upstream skills are always copied.
 Existing role and native skill files are preserved unless --force is supplied.
 An installed upstream skill with different content is rejected unless --force is supplied.
@@ -44,6 +44,12 @@ if ! command -v shasum >/dev/null 2>&1 && ! command -v sha256sum >/dev/null 2>&1
 fi
 
 [[ -f "$skill_lock" ]] || { printf '%s\n' 'missing skill-lock.json' >&2; exit 1; }
+while IFS= read -r skill_name; do
+  if [[ ! -f "$ROOT/skills/$skill_name/SKILL.md" ]]; then
+    printf 'missing native Clowder skill: %s\n' "$skill_name" >&2
+    exit 1
+  fi
+done < <(clowder_native_skills)
 while IFS= read -r skill_name; do
   bundled_skill="$ROOT/skills/$skill_name"
   if ! skill_tree_matches_lock "$bundled_skill" "$skill_lock" "$skill_name"; then
@@ -87,12 +93,8 @@ for role_file in "$SCRIPT_DIR"/../.codex/agents/*.toml; do
 done
 
 mkdir -p "$codex_home/skills"
-for skill_dir in "$ROOT"/skills/*; do
-  [[ -d "$skill_dir" ]] || continue
-  skill_name="$(basename -- "$skill_dir")"
-  if upstream_skill_is_locked "$skill_lock" "$skill_name"; then
-    continue
-  fi
+while IFS= read -r skill_name; do
+  skill_dir="$ROOT/skills/$skill_name"
   installed_name="$(clowder_skill_install_name "$skill_name")"
   target="$codex_home/skills/$installed_name"
   if [[ -e "$target" || -L "$target" ]]; then
@@ -108,7 +110,7 @@ for skill_dir in "$ROOT"/skills/*; do
     cp -R "$skill_dir" "$target"
   fi
   printf 'installed %s\n' "$target"
-done
+done < <(clowder_native_skills)
 
 while IFS= read -r skill_name; do
   bundled_skill="$ROOT/skills/$skill_name"

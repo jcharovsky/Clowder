@@ -16,13 +16,15 @@ The current implementation provides the project contract, role definitions, arti
 
 Install **Node.js** and Python 3.11 or newer before installing Clowder. Receipt publication requires POSIX directory descriptors, no-follow opens, and exclusive hard links. Installation and doctor check these capabilities and reject unsupported runtimes. See [receipt publication](dev/linear-compatibility/RECEIPT_PUBLICATION.md) for filesystem guarantees.
 
-Install the **pinned Node.js runtime dependencies**, 5 role definitions, 3 native Clowder skills, and 16 bundled upstream skills into the user Codex directory, after reviewing the proposed changes:
+Install the **pinned Node.js runtime dependencies**, 5 role definitions, native Clowder skills, and 16 bundled upstream skills into the user Codex directory, after reviewing the proposed changes:
 
 ```sh
 scripts/install.sh --codex-home /absolute/path/to/.codex
 ```
 
 The 16 upstream skills are authored by **Matt Pocock** and sourced from the [Matt Pocock Skills Repository](https://github.com/mattpocock/skills). Clowder packages an **integrity-locked snapshot** under the upstream MIT License. See [Third-Party Notices](THIRD_PARTY_NOTICES.md).
+
+The native skills include `clowder-verify-feature-ui`, the UI acceptance and visual evidence subskill of `verify-feature`, `clowder-use-playwright` for browser operation, and `clowder-use-linear` for Linear card content and evidence references.
 
 Review and add the `Clowder` alias printed by the installer.
 

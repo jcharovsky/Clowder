@@ -11,7 +11,7 @@ This document explains the finished system. Historical plans, pilots, and audits
 Clowder provides:
 
 - A gated development methodology from tracker intake through merge and closure.
-- Native Codex role definitions, 3 Clowder-specific skills, and 16 bundled upstream skills.
+- Native Codex role definitions, Clowder-specific skills, and 16 bundled upstream skills.
 - Deterministic scripts for onboarding, setup, validation, tracker mutation, approvals, recovery, and pull-request preparation.
 - Versioned templates and schemas for project configuration, Feature artifacts, handoffs, tracker mutations, and merge receipts.
 - Supacode integration for the visible Orchestrator terminal and Feature worktrees.
@@ -196,7 +196,7 @@ HITL gives direction and approvals through the Orchestrator. HITL never becomes 
 
 ### 7.1 Installation and Onboarding
 
-`scripts/install.sh` installs pinned Node.js dependencies, 5 role definitions, 3 native Clowder skills, and 16 bundled upstream skills into a selected Codex home. It can copy or link native role and skill files. Integrity-locked upstream skills are copied. A conflicting installed upstream skill requires explicit replacement through `--force`. The installer prints the reviewed `Clowder` alias instead of editing shell configuration.
+`scripts/install.sh` installs pinned Node.js dependencies, 5 role definitions, native Clowder skills, and 16 bundled upstream skills into a selected Codex home. It can copy or link native role and skill files. Integrity-locked upstream skills are copied. A conflicting installed upstream skill requires explicit replacement through `--force`. The installer prints the reviewed `Clowder` alias instead of editing shell configuration.
 
 `scripts/onboard.sh` prepares a consumer repository without overwriting existing product files. It creates the project configuration, ignored runtime directory, Feature and ADR directories, product instructions, pull-request template, and local pre-push guard. It configures the clone's Git hooks path and base branch. It never commits, pushes, changes Jira, or changes GitHub.
 
@@ -460,11 +460,14 @@ Reviewer and Tester start fresh threads to preserve independent judgment. A role
 
 ## 17. Skills and Integrity
 
-Clowder installs 3 native skills:
+Clowder installs its native skills.
 
 - `orchestrate-feature` defines the Orchestrator's Feature coordination loop.
 - `verify-feature` defines independent Tester verification.
 - `clowder-help` answers questions about Clowder from the current product files.
+- `clowder-verify-feature-ui` is the `verify-feature` subskill for UI acceptance and visual evidence.
+- `clowder-use-playwright` operates the browser for UI work through the supported tools.
+- `clowder-use-linear` defines Linear card content, document links, and commit Resources.
 
 The role definitions also use 16 bundled skills authored by Matt Pocock as method references. Clowder's tracker contract, authority model, gates, artifact locations, and Git authorization always override conflicting upstream workflow actions.
 

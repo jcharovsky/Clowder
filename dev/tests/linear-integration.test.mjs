@@ -83,7 +83,7 @@ test('Linear setup, recovery and gates bind the provider, native scope and neutr
 test('doctor exercises official app-server metadata and fails closed on authentication/protocol/scope prerequisites without ACLI',async t=>{
  const f=await cliFixture(t),codexHome=path.join(f.temp,'codex-home');await fs.mkdir(path.join(codexHome,'agents'),{recursive:true});await fs.mkdir(path.join(codexHome,'skills'),{recursive:true});
  for(const role of ['product-manager','architect','developer','tester','reviewer'])await fs.copyFile(path.join(root,'.codex/agents',role+'.toml'),path.join(codexHome,'agents','clowder-'+role+'.toml'));
- for(const name of ['orchestrate-feature','verify-feature','clowder-help']){const dir=path.join(codexHome,'skills',name.startsWith('clowder-')?name:'clowder-'+name);await fs.mkdir(dir);await fs.copyFile(path.join(root,'skills',name,'SKILL.md'),path.join(dir,'SKILL.md'));}
+ for(const name of ['orchestrate-feature','verify-feature','clowder-help','verify-feature-ui','use-playwright','use-linear']){const dir=path.join(codexHome,'skills',name.startsWith('clowder-')?name:'clowder-'+name);await fs.mkdir(dir);await fs.copyFile(path.join(root,'skills',name,'SKILL.md'),path.join(dir,'SKILL.md'));}
  f.env.CODEX_HOME=codexHome;f.env.CLOWDER_UPSTREAM_SKILLS_ROOT=path.join(root,'skills');
  for(const command of ['supacode','gh'])await fs.writeFile(path.join(f.bin,command),'#!/usr/bin/env bash\nexit 0\n',{mode:0o755});
  await fs.writeFile(path.join(f.bin,'acli'),'#!/usr/bin/env bash\nprintf forbidden > "${CLOWDER_LINEAR_FIXTURE}.acli"\nexit 1\n',{mode:0o755});
