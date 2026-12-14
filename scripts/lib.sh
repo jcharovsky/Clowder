@@ -172,9 +172,11 @@ approval_revision() {
 
 merge_attestation_revision() {
   local feature_dir=$1
+  local scope_relative=${2:-}
   local relative_path
   {
-    for relative_path in PULL_REQUEST.md evidence/reviewer.md evidence/tester.md; do
+    for relative_path in PULL_REQUEST.md evidence/reviewer.md evidence/tester.md DELIVERY_SCOPE.json; do
+      [[ "$relative_path" == DELIVERY_SCOPE.json && ! -f "$feature_dir/$relative_path" ]] && continue
       [[ -f "$feature_dir/$relative_path" ]] || die "missing merge attestation file: $relative_path"
       printf 'path:%s\nbytes:%s\n' "$relative_path" "$(wc -c < "$feature_dir/$relative_path" | tr -d '[:space:]')"
       cat "$feature_dir/$relative_path"
@@ -197,8 +199,9 @@ merge_attestation_revision() {
       approvals = (data["approvals"] || {}).dup
       approvals.delete("merge")
       data["approvals"] = approvals
+      data["feature"]["delivery-scope"] = ARGV[1] unless ARGV[1].nil? || ARGV[1].empty?
       print JSON.generate(canonical(data))
-    ' "$feature_dir/feature.yaml"
+    ' "$feature_dir/feature.yaml" "$scope_relative"
     printf '\n'
   } | sha256_stream
 }
@@ -208,6 +211,7 @@ is_feature_attestation_path() {
   local candidate=$2
   [[ "$candidate" == "$feature_relative/feature.yaml" \
     || "$candidate" == "$feature_relative/PULL_REQUEST.md" \
+    || "$candidate" == "$feature_relative/DELIVERY_SCOPE.json" \
     || "$candidate" == "$feature_relative/evidence/reviewer.md" \
     || "$candidate" == "$feature_relative/evidence/tester.md" ]]
 }

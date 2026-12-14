@@ -84,4 +84,5 @@ El borrador local **Configured tracker user and Type** aborda parte del mismo tr
 ## Estado de ejecución
 
 - La Fase 1 de configuración, asignación, prioridad y Resources obtuvo aceptación focal independiente en `5264971`. El retest confirma la corrección de D-001 a D-004, incluido el rechazo de solicitudes inválidas antes de cualquier escritura y el replay histórico sin duplicados. [Evidencia de Testing](TESTER_EVIDENCE.md).
+- La preparación pre-merge de Fase 4 está implementada localmente: `DELIVERY_SCOPE.json` tiene schema versionado, cobertura exacta, reread nativo independiente para Linear, heads actuales de Reviewer y CI, y autorización parcial vinculada por digest y `approvals.merge-owner`. `check-feature.sh` ignora el artefacto en gates anteriores, pero bloquea Ready for Merge cuando una configuración Linear gestionada no lo presenta. El cierre posmerge queda pendiente de este slice.
 - La validación operativa de punta a punta requiere un proyecto de Linear descartable autorizado y con los estados y grupos canónicos disponibles. Las pruebas con fixtures documentan el contrato de implementación y se mantienen separadas de esa comprobación.

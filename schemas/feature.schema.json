@@ -105,6 +105,10 @@
           "type": "string",
           "minLength": 1
         },
+        "delivery-scope": {
+          "type": "string",
+          "minLength": 1
+        },
         "tracker-scope": {
           "type": "object",
           "required": [
@@ -224,6 +228,10 @@
             },
             "attestation-revision": {
               "type": "string"
+            },
+            "scope-digest": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
             }
           }
         }

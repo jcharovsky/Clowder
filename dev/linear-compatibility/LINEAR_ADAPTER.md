@@ -129,6 +129,12 @@ Intent and completion comments bind the exact request digest, sanitized snapshot
 
 Receipts follow [`linear-mutation-receipt.schema.json`](../../schemas/linear-mutation-receipt.schema.json). They include UUID and public identity, actor, type, scope, parent, phase, Status, reason, evidence, next action, durable record IDs, and `applied`, `recovered`, or `replayed` mode. Content appears only as SHA-256 hashes.
 
+## Delivery scope pre-merge
+
+`DELIVERY_SCOPE.json` is the versioned pre-merge contract for complete and explicitly authorized partial delivery. `scripts/check-delivery.sh` validates its schema, exact Feature and native-descendant coverage, current Reviewer and CI heads, and the pull-request binding. On Linear, descendant coverage is independently reread through the adapter's unfiltered native-parent projection. A managed Linear Feature must bind the artifact in its manifest as `feature.delivery-scope: DELIVERY_SCOPE.json`; earlier gates ignore that field unless `--delivery-scope` is explicitly supplied.
+
+The default mode is `complete`, with no deferred IDs. `partial` requires `approval`, the exact scope digest recorded by `record-approval.sh --approval merge --delivery-scope`, and an approved actor matching configured `approvals.merge-owner`. Previous evidence is accepted only when its digest points to a regular non-symbolic passed Ready for Merge receipt whose reviewed head, final PR head, and public PR URL are present. An agent-supplied boolean or an unbound current-head field is not approval evidence.
+
 This is a recoverable serial transaction. MCP does not provide compare-and-swap. Exactly one Active Owner and exclusive adapter writes remain required. If a process dies leaving the lock, first confirm that process and its bridge have stopped, inspect the identity-only journal and provider records, then remove only the stale lock directory and retry the identical request. Never clear an unresolved creation journal or invent a new mutation ID to bypass ambiguity.
 
 ## Feature closure

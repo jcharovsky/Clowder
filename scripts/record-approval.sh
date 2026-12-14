@@ -11,14 +11,15 @@ approval=""
 status="approved"
 approved_by=""
 revision=""
+delivery_scope=""
 
 usage() {
   cat <<'EOF'
-Usage: record-approval.sh [--repo PATH] [--feature PATH|JIRA-123-slug] --approval KIND --by PERSON --revision REVISION [--status STATUS]
+Usage: record-approval.sh [--repo PATH] [--feature PATH|JIRA-123-slug] --approval KIND --by PERSON --revision REVISION [--status STATUS] [--delivery-scope PATH]
 
 KIND: prd, architecture, residual-risk, review, testing, merge.
 STATUS: approved, rejected, pending.
-For approved PRD and architecture decisions, --revision must be the current artifact SHA-256. For review, testing, residual-risk, and merge decisions, it must be the reviewed code HEAD. Approved merge decisions also bind the current pull-request body, independent evidence, and non-self-referential manifest state. This records a decision only. It never commits, pushes, merges, or changes Jira.
+For approved PRD and architecture decisions, --revision must be the current artifact SHA-256. For review, testing, residual-risk, and merge decisions, it must be the reviewed code HEAD. Approved merge decisions also bind the current pull-request body, independent evidence, and non-self-referential manifest state. With --delivery-scope, a human merge decision additionally records the exact versioned scope digest. This records a decision only. It never commits, pushes, merges, or changes Jira.
 EOF
 }
 
@@ -30,6 +31,7 @@ while (($# > 0)); do
     --status) status=${2:?missing value for --status}; shift 2 ;;
     --by) approved_by=${2:?missing value for --by}; shift 2 ;;
     --revision) revision=${2:?missing value for --revision}; shift 2 ;;
+    --delivery-scope) delivery_scope=${2:?missing value for --delivery-scope}; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; die "unknown argument: $1" ;;
   esac
@@ -58,6 +60,7 @@ manifest="$feature_dir/feature.yaml"
 validate_yaml "$manifest" || die "invalid Feature manifest: $manifest"
 [[ "$approval" =~ ^(prd|architecture|residual-risk|review|testing|merge)$ ]] || die "invalid approval kind: $approval"
 [[ "$status" =~ ^(approved|rejected|pending)$ ]] || die "invalid approval status: $status"
+[[ -z "$delivery_scope" || "$approval" == merge ]] || die "--delivery-scope is valid only for merge approval"
 [[ -n "$approved_by" ]] || die "--by is required"
 [[ -n "$revision" ]] || die "--revision is required"
 [[ "$approved_by" != *$'\n'* && "$revision" != *$'\n'* ]] || die "approval values cannot contain newlines"
@@ -117,6 +120,7 @@ case "$approval" in
       approvals.merge.head ""
       approvals.merge.approved-by ""
       approvals.merge.attestation-revision ""
+      approvals.merge.scope-digest ""
     )
     ;;
   review)
@@ -131,6 +135,7 @@ case "$approval" in
       approvals.merge.head ""
       approvals.merge.approved-by ""
       approvals.merge.attestation-revision ""
+      approvals.merge.scope-digest ""
     )
     ;;
   residual-risk)
@@ -140,16 +145,28 @@ case "$approval" in
   merge)
     reviewed_head="$(yaml_scalar "$manifest" feature.head-revision 2>/dev/null || true)"
     [[ "$revision" == "$reviewed_head" ]] || die "merge revision does not match the reviewed code HEAD: $reviewed_head"
+    scope_digest=""
+    scope_relative=""
+    if [[ -n "$delivery_scope" ]]; then
+      scope_path="$(cd -- "$(dirname -- "$delivery_scope")" && pwd -P)/$(basename -- "$delivery_scope")"
+      path_is_within "$scope_path" "$feature_dir" || die "delivery scope must be versioned inside the Feature directory: $delivery_scope"
+      [[ -f "$scope_path" && ! -L "$scope_path" ]] || die "delivery scope must be a regular non-symbolic file: $scope_path"
+      scope_digest="$(sha256_file "$scope_path")"
+      scope_relative="${scope_path#"$feature_dir/"}"
+      [[ "$scope_relative" == DELIVERY_SCOPE.json ]] || die "delivery scope must be named DELIVERY_SCOPE.json"
+      [[ ! "$scope_path" =~ (^|/)\.env($|\.) ]] || die "delivery scope cannot use a secret-file path"
+      updates+=(feature.delivery-scope "$scope_relative")
+    fi
     if [[ "$status" == "approved" ]]; then
       [[ "$(yaml_scalar "$manifest" approvals.review.status 2>/dev/null || true)" == "approved" ]] || die "merge approval requires an approved review"
       [[ "$(yaml_scalar "$manifest" approvals.testing.status 2>/dev/null || true)" == "approved" ]] || die "merge approval requires approved testing"
       [[ "$(yaml_scalar "$manifest" approvals.review.head 2>/dev/null || true)" == "$reviewed_head" ]] || die "merge approval requires review of the same code HEAD"
       [[ "$(yaml_scalar "$manifest" approvals.testing.head 2>/dev/null || true)" == "$reviewed_head" ]] || die "merge approval requires testing of the same code HEAD"
-      merge_attestation="$(merge_attestation_revision "$feature_dir")"
+      merge_attestation="$(merge_attestation_revision "$feature_dir" "$scope_relative")"
     else
       merge_attestation=""
     fi
-    updates+=(approvals.merge.attestation-revision "$merge_attestation")
+    updates+=(approvals.merge.attestation-revision "$merge_attestation" approvals.merge.scope-digest "$scope_digest")
     ;;
 esac
 

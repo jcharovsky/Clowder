@@ -139,3 +139,7 @@ Testing inicia cuando el Technical Design, este plan y el contrato del adaptador
 Testing termina cuando A1 a A10 tienen evidencia actual, todos los casos P0 y P1 pasan o tienen defecto reproducible aceptado por el Orchestrator, Jira conserva sus regresiones verdes, y el Reviewer recibe un handoff con el head exacto. Una prueba viva faltante es una limitación externa documentada, no una aprobación implícita.
 
 El handoff al Orchestrator debe declarar `STATUS`, `SOURCES`, `OUTPUTS`, `EVIDENCE`, `DECISIONS`, `ASSUMPTIONS`, `RISKS`, `QUESTIONS` y `NEXT_GATE`. El siguiente gate es la implementación de Fase 1 seguida de Testing independiente con este plan.
+
+### Evidencia automatizada de la pre-validación de Fase 4
+
+`dev/tests/linear-delivery-scope.test.mjs` cubre la cobertura exacta de Feature y descendientes, heads actuales de Reviewer y CI, duplicados de evidencia, digest obligatorio para `partial`, actor HITL configurado y verificación de un recibo anterior real. La suite focal pasa con 3 casos. La suite Linear completa pasa con 172 casos, incluida la fixture de DeliveryScope gestionada y las dos regresiones de publicación. La reconciliación posmerge y sus oráculos deterministas permanecen como el siguiente slice.

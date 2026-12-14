@@ -11,10 +11,11 @@ gate="feature-created"
 json=false
 run_configured=false
 receipt_path=""
+delivery_scope_path=""
 
 usage() {
   cat <<'EOF'
-Usage: check-feature.sh [--repo PATH] [--feature PATH|JIRA-123-slug] [--gate NAME] [--json] [--run-configured] [--receipt PATH]
+Usage: check-feature.sh [--repo PATH] [--feature PATH|JIRA-123-slug] [--gate NAME] [--json] [--run-configured] [--receipt PATH] [--delivery-scope PATH]
 
 Gates: feature-created, ready-for-development, ready-for-review, ready-for-merge.
 EOF
@@ -28,6 +29,7 @@ while (($# > 0)); do
     --json) json=true; shift ;;
     --run-configured) run_configured=true; shift ;;
     --receipt) receipt_path=${2:?missing value for --receipt}; shift 2 ;;
+    --delivery-scope) delivery_scope_path=${2:?missing value for --delivery-scope}; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; die "unknown argument: $1" ;;
   esac
@@ -41,6 +43,11 @@ prefix="$(yaml_scalar "$config" git.feature-prefix)"
 tracker_provider="$(tracker_provider "$config")"
 configured_jira_project="$(yaml_scalar "$config" jira.project-key 2>/dev/null || true)"
 configured_linear_project="$(yaml_scalar "$config" linear.project 2>/dev/null || true)"
+configured_linear_user="$(yaml_scalar "$config" linear.user 2>/dev/null || true)"
+managed_linear=false
+if [[ "$tracker_provider" == linear && "$configured_linear_user" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ && "$configured_linear_user" != 00000000-0000-0000-0000-000000000000 ]]; then
+  managed_linear=true
+fi
 current_branch="$(git -C "$repo_path" branch --show-current)"
 [[ -n "$current_branch" ]] || die "the current worktree is detached; a Feature branch is required"
 
@@ -61,6 +68,22 @@ warnings=()
 
 add_error() { errors+=("$*"); }
 add_warning() { warnings+=("$*"); }
+
+manifest_delivery_scope=""
+if [[ -f "$manifest" ]]; then
+  manifest_delivery_scope="$(yaml_scalar "$manifest" feature.delivery-scope 2>/dev/null || true)"
+fi
+if [[ -n "$delivery_scope_path" && "$gate" != "ready-for-merge" ]]; then
+  add_error "delivery scope is only checked at ready-for-merge"
+fi
+if [[ "$gate" == "ready-for-merge" ]]; then
+  if [[ -n "$delivery_scope_path" && -n "$manifest_delivery_scope" && "$delivery_scope_path" != "$manifest_delivery_scope" && "$delivery_scope_path" != "$feature_dir/$manifest_delivery_scope" ]]; then
+    add_error "delivery scope argument does not match the manifest"
+  fi
+  if [[ -z "$delivery_scope_path" && -n "$manifest_delivery_scope" ]]; then
+    delivery_scope_path="$feature_dir/$manifest_delivery_scope"
+  fi
+fi
 
 if [[ ! -f "$manifest" ]]; then
   add_error "missing Feature manifest: $manifest"
@@ -229,6 +252,16 @@ if [[ "$gate" == "ready-for-review" || "$gate" == "ready-for-merge" ]]; then
 fi
 
 if [[ "$gate" == "ready-for-merge" ]]; then
+  if [[ "$managed_linear" == true && -z "$delivery_scope_path" ]]; then
+    add_error "managed Linear ready-for-merge requires a versioned DeliveryScope"
+  elif [[ "$managed_linear" == true && "$manifest_delivery_scope" != DELIVERY_SCOPE.json ]]; then
+    add_error "managed Linear DeliveryScope must be bound as feature.delivery-scope: DELIVERY_SCOPE.json"
+  elif [[ -n "$delivery_scope_path" ]]; then
+    delivery_scope_output=""
+    if ! delivery_scope_output="$("$SCRIPT_DIR/check-delivery.sh" --repo "$repo_path" --feature "$feature_dir" --scope "$delivery_scope_path" 2>&1)"; then
+      add_error "delivery scope validation failed: $delivery_scope_output"
+    fi
+  fi
   if [[ ! -f "$feature_dir/PULL_REQUEST.md" ]]; then
     add_error "missing Feature artifact: PULL_REQUEST.md"
   elif contains_placeholder "$feature_dir/PULL_REQUEST.md"; then
