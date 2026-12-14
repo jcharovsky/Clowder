@@ -59,6 +59,9 @@
           "type": "string",
           "pattern": "^[^\\r\\n]+$"
         },
+        "priority-decision": {
+          "$ref": "#/$defs/priorityDecision"
+        },
         "operation": {
           "const": "create"
         },
@@ -142,6 +145,9 @@
           "type": "string",
           "pattern": "^[^\\r\\n]+$"
         },
+        "priority-decision": {
+          "$ref": "#/$defs/priorityDecision"
+        },
         "operation": {
           "const": "edit"
         },
@@ -214,6 +220,9 @@
           "type": "string",
           "pattern": "^[^\\r\\n]+$"
         },
+        "priority-decision": {
+          "$ref": "#/$defs/priorityDecision"
+        },
         "operation": {
           "const": "relationship"
         },
@@ -285,6 +294,9 @@
         "next-action": {
           "type": "string",
           "pattern": "^[^\\r\\n]+$"
+        },
+        "priority-decision": {
+          "$ref": "#/$defs/priorityDecision"
         },
         "operation": {
           "const": "transition"
@@ -387,6 +399,9 @@
           "type": "string",
           "pattern": "^[^\\r\\n]+$"
         },
+        "priority-decision": {
+          "$ref": "#/$defs/priorityDecision"
+        },
         "operation": {
           "const": "comment"
         },
@@ -408,6 +423,28 @@
     }
   ],
   "$defs": {
+    "priorityDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "reason"
+      ],
+      "properties": {
+        "source": {
+          "enum": [
+            "explicit",
+            "inferred",
+            "inherited"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^\\r\\n]+$"
+        }
+      }
+    },
     "state": {
       "type": "object",
       "additionalProperties": false,

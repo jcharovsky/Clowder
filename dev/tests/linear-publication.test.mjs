@@ -8,7 +8,7 @@ import {prepareReceipt,publishReceipt} from '../../scripts/linear-receipt.mjs';
 import {LinearAdapter} from '../../scripts/linear-adapter.mjs';
 import {LinearPlanningAdapter} from '../../scripts/linear-planning.mjs';
 import {serviceState,fakeTool,uuid} from './fixtures/linear-service.mjs';
-const config={project:'Scope',team:'TEAM','mcp-server':'linear','phase-label-group':'Phases','type-label-group':'Types','required-statuses':['To Do','Product Manager','Architect','Developer','Tester','Reviewer','Done']};
+const config={project:'Scope',team:'TEAM',user:uuid(900),integration:'mcp','mcp-endpoint':'https://mcp.linear.app/mcp','milestone-policy':'optional',hierarchy:{'max-depth':3},'mcp-server':'linear','phase-label-group':'Phases','type-label-group':'Types','required-statuses':['To Do','Product Manager','Architect','Developer','Tester','Reviewer','Done']};
 async function setup(t){
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'clowder-publication-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
  const repo=path.join(root,'consumer'),external=path.join(root,'external'),inside=path.join(repo,'redirected');
@@ -47,7 +47,7 @@ for(const planning of [false,true])test(`${planning?'planning':'issue'} failed p
   if(complete&&!swapped){swapped=true;await fs.rename(f.external,f.external+'-original');await fs.symlink(f.inside,f.external);}
   return result;
  }});
- const request={'schema-version':1,kind:planning?'clowder-linear-planning-mutation':'clowder-linear-mutation',provider:'linear','mutation-id':'publication-create',operation:'create',actor:'Product Manager','item-reference':null,expected:null,target:planning?{project:uuid(2),team:uuid(1),name:'Epic',description:'Use CLOWDER_ROOT and CLOWDER_LINEAR_LIVE.'}:{'work-type':'Feature',project:uuid(2),team:uuid(1),milestone:uuid(3),parent:null,status:'To Do','lifecycle-phase':'Intake',summary:'Outcome',description:'Use CLOWDER_ROOT and CLOWDER_LINEAR_LIVE.',labels:[uuid(100),uuid(200)]},reason:'Approved scope.',evidence:['TEST_PLAN.md'],'next-action':'Verify receipt.'};
+ const request={'schema-version':1,kind:planning?'clowder-linear-planning-mutation':'clowder-linear-mutation',provider:'linear','mutation-id':'publication-create',operation:'create',actor:'Product Manager','item-reference':null,expected:null,target:planning?{project:uuid(2),team:uuid(1),name:'Epic',description:'Use CLOWDER_ROOT and CLOWDER_LINEAR_LIVE.'}:{'work-type':'Feature',project:uuid(2),team:uuid(1),milestone:uuid(3),parent:null,status:'To Do','lifecycle-phase':'Intake',summary:'Outcome',description:'Use CLOWDER_ROOT and CLOWDER_LINEAR_LIVE.',labels:[uuid(100),uuid(200)],assignee:uuid(900),priority:3,resources:[]},reason:'Approved scope.',evidence:['TEST_PLAN.md'],'next-action':'Verify receipt.'};
  await assert.rejects(adapter.mutate(request,{receiptPath:path.join(f.external,'receipt.json')}));
  assert.equal(swapped,true);assert.deepEqual(await fs.readdir(f.inside),[]);
  const writes=state.calls.filter(([tool])=>tool.startsWith('save')).length;

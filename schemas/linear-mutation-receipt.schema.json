@@ -109,6 +109,9 @@
       "type": "string",
       "pattern": "^[^\\r\\n]+$"
     },
+    "priority-decision": {
+      "$ref": "#/$defs/priorityDecision"
+    },
     "records": {
       "type": "object",
       "additionalProperties": false,
@@ -140,6 +143,28 @@
     }
   },
   "$defs": {
+    "priorityDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "reason"
+      ],
+      "properties": {
+        "source": {
+          "enum": [
+            "explicit",
+            "inferred",
+            "inherited"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^\\r\\n]+$"
+        }
+      }
+    },
     "state": {
       "type": "object",
       "additionalProperties": false,

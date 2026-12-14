@@ -94,10 +94,11 @@ export class LinearAdapter {
     unique(Object.values(typeNames),'canonical type mapping');
     for(const name of TYPES)types[name]=activeLabel(one(labels,l=>[l.id,l.name].includes(typeNames[name])&&parentID(l)===typeGroup.id&&!l.isGroup,`type label ${name}`),'work type label');
     for(const managed of [...Object.values(types),...Object.values(phases)])one(labels,l=>l.name===managed.name,`managed label name ${managed.name}, rename conflicting labels, retirement does not resolve name ambiguity`);
-    let configuredUser=null;
+    let configuredUser=null,eligibleUsers=[];
     if(c.user!==undefined) {
       check(uuid(c.user),'invalid configured Linear user UUID');
       const users=await this.pages('list_users',{team:team.id,limit:50},'users');
+      eligibleUsers=users.filter(user=>user.isActive===true&&user.isGuest!==true&&!user.isBot&&(!user.type||!['bot','app','service'].includes(String(user.type).toLowerCase()))&&(!user.status||['active','accepted'].includes(String(user.status).toLowerCase()))&&(!user.teamId||user.teamId===team.id)).map(user=>({id:user.id}));
       const matches=users.filter(user=>user.id===c.user);
       check(matches.length===1,'configured Linear user is missing from the configured team membership');
       const user=matches[0];
@@ -111,12 +112,11 @@ export class LinearAdapter {
     const milestones=Array.isArray(milestoneResult)?milestoneResult:milestoneResult.milestones;
     check(Array.isArray(milestones),'malformed milestone metadata');unique(milestones.map(m=>m.id),'milestone');
     for(const m of milestones)check(uuid(m.id)&&(!m.projectId||m.projectId===project.id),'milestone project drift');
-    this.scope={team,project,statuses,phases,types,labels,milestones,phaseGroup,typeGroup,user:configuredUser};return structuredClone(this.scope);
+    this.scope={team,project,statuses,phases,types,labels,milestones,phaseGroup,typeGroup,user:configuredUser,users:eligibleUsers};return structuredClone(this.scope);
   }
   milestonePolicy() { return this.config['milestone-policy']??'required'; }
   hierarchyMaxDepth() { return this.config.hierarchy?.['max-depth']??3; }
   managedMetadata() { return this.config.user!==undefined; }
-  requiresManagedConfiguration() { return this.config.user!==undefined||this.config['milestone-policy']!==undefined||this.config.hierarchy!==undefined; }
   validateMetadata(state,{creation=false,source=false}={}) {
     if(state.assignee!==undefined)check(state.assignee===null||uuid(state.assignee),'invalid issue assignee');
     if(state.priority!==undefined)check(state.priority===null||(Number.isInteger(state.priority)&&state.priority>=1&&state.priority<=4),'priority must be an integer from 1 to 4');
@@ -128,6 +128,7 @@ export class LinearAdapter {
     if(this.managedMetadata()&&!source) {
       check(this.scope.user&&uuid(this.scope.user.id),'configured Linear user is not available');
       check(uuid(state.assignee),'managed issue requires an assignee');
+      check(this.scope.users?.some(user=>user.id===state.assignee),'assignee must be an active human member of the configured team');
       check(Number.isInteger(state.priority)&&state.priority>=1&&state.priority<=4,'managed issue requires priority 1 to 4');
       check(Array.isArray(state.resources),'managed issue requires resources');
       if(creation)check(state.assignee===this.scope.user.id,'new issue must use the configured Linear user');
@@ -158,7 +159,7 @@ export class LinearAdapter {
     check(raw.parentId===null||uuid(raw.parentId)||publicID(raw.parentId),'malformed native parent');
     check(!ancestors.includes(raw.uuid)&&ancestors.length<this.hierarchyMaxDepth(),'cyclic or excessive native hierarchy');
     const milestone=object(raw.projectMilestone)?raw.projectMilestone.id:raw.projectMilestone;
-    check((milestone===null&&this.milestonePolicy()==='optional')||(uuid(milestone)&&s.milestones.some(m=>m.id===milestone)),'missing or out-of-project milestone');
+    check((milestone===null&&(this.milestonePolicy()==='optional'||this.recoveryMode))||(uuid(milestone)&&s.milestones.some(m=>m.id===milestone)),'missing or out-of-project milestone');
     check(STATUSES.includes(raw.status),'noncanonical issue status');
     const labels=raw.labels.map(label=>one(s.labels,l=>[l.id,l.name].includes(object(label)?label.id:label),'issue label'));
     unique(labels.map(l=>l.id),'issue label');check(labels.every(l=>!l.isGroup),'group applied as issue label');
@@ -176,8 +177,8 @@ export class LinearAdapter {
     const priorityValue=object(raw.priority)?raw.priority.value:raw.priority;
     const normalizedPriority=priorityValue===null||priorityValue===undefined?undefined:Number(priorityValue);
     const resources=await this.resources(raw);
-    const item={id:raw.uuid,identifier:raw.id,'work-type':canonicalType,project:s.project.id,team:s.team.id,milestone:milestone??null,parent:parent?.id??null,status:raw.status,'lifecycle-phase':phase.name,summary:raw.title,description,labels:labels.map(l=>l.id).sort(),...(this.managedMetadata()&&assignee?{assignee}:{}),...(this.managedMetadata()&&normalizedPriority!==undefined&&normalizedPriority>=1&&normalizedPriority<=4?{priority:normalizedPriority}:{}),...(this.managedMetadata()&&resources!==undefined?{resources}: {})};
-    this.validateMetadata(item);
+    const item={id:raw.uuid,identifier:raw.id,'work-type':canonicalType,project:s.project.id,team:s.team.id,milestone:milestone??null,parent:parent?.id??null,status:raw.status,'lifecycle-phase':phase.name,summary:raw.title,description,labels:labels.map(l=>l.id).sort(),...(assignee?{assignee}:{}),...(normalizedPriority!==undefined&&normalizedPriority>=1&&normalizedPriority<=4?{priority:normalizedPriority}:{}),...(resources!==undefined?{resources}: {})};
+    this.validateMetadata(item,{source:true});
     await this.validateHierarchy(item,ancestors,parent);
     return item;
   }
@@ -199,9 +200,9 @@ export class LinearAdapter {
     const rows=await this.pages('list_issues',{project:this.scope.project.id,team:this.scope.team.id,query,includeArchived:true,fields:FIELDS},'issues');
     const result=[];for(const row of rows)result.push(await this.readItem(row.uuid??row.id));return result;
   }
-  validateState(state,{source=false}={}) {
+  validateState(state,{source=false,allowHistoricalRecovery=false}={}) {
     const s=this.scope;
-    check(state.project===s.project.id&&state.team===s.team.id&&(state.milestone===null&&this.milestonePolicy()==='optional'||s.milestones.some(m=>m.id===state.milestone)),'request scope or milestone mismatch');
+    check(state.project===s.project.id&&state.team===s.team.id&&(state.milestone===null&&(this.milestonePolicy()==='optional'||allowHistoricalRecovery)||s.milestones.some(m=>m.id===state.milestone)),'request scope or milestone mismatch');
     check(equal(state.labels,state.labels.toSorted()),'snapshot labels must be sorted');
     const required=[s.types[state['work-type']].id,s.phases[state['lifecycle-phase']].id];
     check(required.every(id=>state.labels.includes(id)),'snapshot missing type or phase label');
@@ -215,16 +216,41 @@ export class LinearAdapter {
     }
     this.validateMetadata(state,{source});
   }
-  async validateRequest(request) {
+  priorityDecision(request) {
+    const decision=request['priority-decision']??{source:'explicit',reason:request.reason};
+    check(object(decision)&&['explicit','inferred','inherited'].includes(decision.source)&&typeof decision.reason==='string'&&decision.reason.length>0,'invalid priority decision');
+    return decision;
+  }
+  async prepareRequest(request) {
     await validateSchema('linear-mutation-request',request);
-    check(!this.requiresManagedConfiguration()||this.managedMetadata(),'Linear configuration needs migration: set linear.user to an active human member before new writes');
+    const prepared=structuredClone(request),decision=this.priorityDecision(prepared);
+    if(prepared.operation!=='create'||decision.source==='explicit')return prepared;
+    const target={...prepared.target};
+    if(decision.source==='inferred') {
+      if(target.priority===undefined)target.priority=3;
+    } else if(decision.source==='inherited') {
+      check(uuid(target.parent),'inherited priority requires a native parent');
+      const parent=await this.readItem(target.parent);
+      check(uuid(parent.assignee)&&Number.isInteger(parent.priority),'parent has no managed assignee and priority to inherit');
+      if(target.assignee===undefined)target.assignee=parent.assignee;
+      else check(target.assignee===parent.assignee,'inherited assignee differs from the immediate parent');
+      if(target.priority===undefined)target.priority=parent.priority;
+      else check(target.priority===parent.priority,'inherited priority differs from the immediate parent');
+    }
+    prepared.target=target;return prepared;
+  }
+  async validateRequest(request,{allowHistoricalRecovery=false}={}) {
+    await validateSchema('linear-mutation-request',request);
+    check(allowHistoricalRecovery||this.managedMetadata(),'Linear configuration needs migration: set linear.user to an active human member before new writes');
     const {operation:op,expected:from,target:to,actor}=request;
-    this.validateState(to);await this.validateHierarchy(to);
+    const decision=this.priorityDecision(request);
+    check(op==='create'||decision.source!=='inherited','priority inheritance is valid only for creation');
+    this.validateState(to,{allowHistoricalRecovery});await this.validateHierarchy(to);
     check(!reservedLinearMarker(to.description)&&!reservedLinearMarker(to.summary)&&!reservedLinearMarker(request.body??''),'reserved marker in user content');
     if(op==='create') {check(to.status==='To Do','create must enter To Do');this.validateMetadata(to,{creation:true});return;}
-    this.validateState(from,{source:true});await this.validateHierarchy(from);
+    this.validateState(from,{source:true,allowHistoricalRecovery});await this.validateHierarchy(from);
     const allowed={edit:['summary','description','assignee','priority','resources'],relationship:['parent'],transition:['status','lifecycle-phase','labels'],comment:[]}[op];
-    const changed=Object.keys(from).filter(k=>!equal(from[k],to[k]));
+    const changed=[...new Set([...Object.keys(from),...Object.keys(to)])].filter(k=>!equal(from[k],to[k]));
     check(changed.every(k=>allowed.includes(k)),'operation changes undeclared state');
     check(op==='comment'||changed.length>0,'mutation must change state');
     if(op==='transition') {
@@ -269,17 +295,23 @@ export class LinearAdapter {
     check(object(plan)&&plan.version===1&&object(plan.target)&&object(plan.expected),'invalid metadata plan');
     const opts=object(actorOrOptions)?actorOrOptions:{...options,actor:actorOrOptions,evidence};
     const receiptPath=opts.receiptPath;check(typeof receiptPath==='string'&&receiptPath,'metadata application requires an external receipt path');
-    const request={'schema-version':1,kind:'clowder-linear-mutation',provider:'linear','mutation-id':opts.mutationId??`metadata-${plan.issue.id}-${plan.digest.slice(0,12)}`,operation:'edit',actor:opts.actor, 'item-reference':plan.issue.id,expected:plan.expected,target:plan.target,reason:opts.reason??'Apply verified Linear metadata plan.',evidence:opts.evidence??['metadata-preview'],'next-action':opts.nextAction??'Verify the metadata receipt.'};
+    const request={'schema-version':1,kind:'clowder-linear-mutation',provider:'linear','mutation-id':opts.mutationId??`metadata-${plan.issue.id}-${plan.digest.slice(0,12)}`,operation:'edit',actor:opts.actor, 'item-reference':plan.issue.id,expected:plan.expected,target:plan.target,reason:opts.reason??'Apply verified Linear metadata plan.',evidence:opts.evidence??['metadata-preview'],'next-action':opts.nextAction??'Verify the metadata receipt.',...(opts.priorityDecision?{'priority-decision':opts.priorityDecision}: {})};
     return this.mutate(request,{receiptPath});
   }
   async mutate(request,{receiptPath}={}) {
     // Validate paths before any external calls or writes.
     const receipt=await prepareReceipt(this.repo,receiptPath);
-    await this.discoverScope();await this.validateRequest(request);
     const runtime=await runtimeDirectory(this.repo);
+    const journalPath=path.join(runtime,createHash('sha256').update(object(request)?(request['mutation-id']??''):'').digest('hex')+'.json');
+    const journal=await readJournal(journalPath);
+    await this.discoverScope();
+    const prepared=await this.prepareRequest(request);
+    await this.validateRequest(prepared,{allowHistoricalRecovery:Boolean(journal?.issue)});
+    if(journal)check(journal.digest===requestDigest(prepared),'mutation ID reused with conflicting digest');
     const lock=path.join(runtime,'lock');
     try {await fs.mkdir(lock,{mode:0o700});}catch {throw new Error('Linear mutation lock exists, reconcile the interrupted process before retry');}
-    try {return await this.apply(request,receipt,runtime);}finally {await fs.rmdir(lock);}
+    this.recoveryMode=Boolean(journal?.issue);
+    try {return await this.apply(prepared,receipt,runtime);}finally {this.recoveryMode=false;await fs.rmdir(lock);}
   }
   async apply(r,receiptPath,runtime) {
     const digest=requestDigest(r), journalPath=path.join(runtime,createHash('sha256').update(r['mutation-id']).digest('hex')+'.json');
@@ -361,7 +393,7 @@ export class LinearAdapter {
       const matches=comments.filter(c=>c.body.startsWith(prefix));
       check(matches.length===1&&matches[0].body===`CLOWDER_LINEAR_COMMENT v1 id=${r['mutation-id']} sha256=${digest}\n${r.body}`,'completed user comment drift');
     }
-    const receipt={'schema-version':1,kind:'clowder-linear-mutation-receipt',provider:'linear',result:'passed','mutation-id':r['mutation-id'],'request-digest':digest,operation:r.operation,actor:r.actor,item:{id:item.id,identifier:item.identifier},source:r.expected?redactState(r.expected):null,target:redactState(r.target),reason:r.reason,evidence:r.evidence,'next-action':r['next-action'],records:{intent:finalRecords.intent.id,completion:finalRecords.completion.id},mode,'generated-at':new Date().toISOString()};
+    const receipt={'schema-version':1,kind:'clowder-linear-mutation-receipt',provider:'linear',result:'passed','mutation-id':r['mutation-id'],'request-digest':digest,operation:r.operation,actor:r.actor,item:{id:item.id,identifier:item.identifier},source:r.expected?redactState(r.expected):null,target:redactState(r.target),reason:r.reason,evidence:r.evidence,'next-action':r['next-action'],...(Object.hasOwn(r,'priority-decision')?{'priority-decision':r['priority-decision']}:{}),records:{intent:finalRecords.intent.id,completion:finalRecords.completion.id},mode,'generated-at':new Date().toISOString()};
     await validateSchema('linear-mutation-receipt',receipt);await publishReceipt(receiptPath,receipt);return receipt;
   }
   async saveIssue(args) {
@@ -494,8 +526,10 @@ function redactState(state) {
   return {...rest,'summary-sha256':createHash('sha256').update(summary).digest('hex'),'description-sha256':createHash('sha256').update(description).digest('hex')};
 }
 function recordBodies(r,digest) {
-  const data=canonical({operation:r.operation,actor:r.actor,source:r.expected?redactState(r.expected):null,target:redactState(r.target),reason:r.reason,evidence:r.evidence,'next-action':r['next-action']});
-  return Object.fromEntries(['intent','completion'].map(kind=>[kind,`CLOWDER_LINEAR_MUTATION_${kind.toUpperCase()} v1 id=${r['mutation-id']} sha256=${digest}\n${data}`]));
+  const data={operation:r.operation,actor:r.actor,source:r.expected?redactState(r.expected):null,target:redactState(r.target),reason:r.reason,evidence:r.evidence,'next-action':r['next-action']};
+  if(Object.hasOwn(r,'priority-decision'))data['priority-decision']=r['priority-decision'];
+  const source=canonical(data);
+  return Object.fromEntries(['intent','completion'].map(kind=>[kind,`CLOWDER_LINEAR_MUTATION_${kind.toUpperCase()} v1 id=${r['mutation-id']} sha256=${digest}\n${source}`]));
 }
 const validators=new Map();
 async function validateSchema(name,value) {

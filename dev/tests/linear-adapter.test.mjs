@@ -6,7 +6,7 @@ import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {LinearAdapter, PHASES, STATUSES} from '../../scripts/linear-adapter.mjs';
 
-const config = {project:'Scope',team:'TEAM','mcp-server':'linear','phase-label-group':'Phases','type-label-group':'Types','required-statuses':['To Do','Product Manager','Architect','Developer','Tester','Reviewer','Done']};
+const config = {project:'Scope',team:'TEAM',user:'00000000-0000-4000-8000-000000000900',integration:'mcp','mcp-endpoint':'https://mcp.linear.app/mcp','milestone-policy':'optional',hierarchy:{'max-depth':3},'mcp-server':'linear','phase-label-group':'Phases','type-label-group':'Types','required-statuses':['To Do','Product Manager','Architect','Developer','Tester','Reviewer','Done']};
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const team=id(1), project=id(2), milestone=id(3);
 function fixture() {
@@ -19,6 +19,7 @@ function fixture() {
     let result;
     switch(tool){
       case 'list_teams': result={teams:[{id:team,key:'TEAM',name:'Team'}],hasNextPage:false};break;
+      case 'list_users': result={users:[{id:id(900),isActive:true,isGuest:false,teamId:team}],hasNextPage:false};break;
       case 'get_project': result={id:project,name:'Scope',teams:[{id:team}]};break;
       case 'list_milestones': result={milestones:[{id:milestone,name:'Epic'}]};break;
       case 'list_issue_statuses':result=STATUSES.map((name,i)=>({id:id(400+i),name}));break;
@@ -32,10 +33,13 @@ function fixture() {
       case 'save_comment':{const list=comments.get(a.issueId)||[];result={id:id(800+list.length),body:a.body};list.push(result);comments.set(a.issueId,list);break;}
       case 'save_issue':{
         let issue=a.id?[...issues.values()].find(i=>i.uuid===a.id):undefined;
-        if(!issue){const n=issues.size+1;issue={id:`TEAM-${n}`,uuid:id(1000+n),title:a.title,description:a.description,teamId:a.team,projectId:a.project,parentId:a.parentId??null,projectMilestone:{id:a.milestone},status:'To Do',labels:[]};issues.set(issue.uuid,issue);}
+        if(!issue){const n=issues.size+1;issue={id:`TEAM-${n}`,uuid:id(1000+n),title:a.title,description:a.description,teamId:a.team,projectId:a.project,parentId:a.parentId??null,projectMilestone:{id:a.milestone},status:'To Do',labels:[],assigneeId:a.assignee,priority:{value:a.priority},attachments:a.links??[]};issues.set(issue.uuid,issue);}
         if(a.title!==undefined)issue.title=a.title;
         if(a.description!==undefined)issue.description=a.description;
         if(a.parentId!==undefined)issue.parentId=a.parentId;
+        if(a.assignee!==undefined)issue.assigneeId=a.assignee;
+        if(a.priority!==undefined)issue.priority={value:a.priority};
+        if(a.links)issue.attachments=[...(issue.attachments??[]),...a.links];
         if(a.state!==undefined)issue.status=STATUSES[Number(a.state.slice(-12))-400];
         if(a.addLabels)issue.labels=[...new Set([...issue.labels,...a.addLabels.map(x=>labels.find(l=>l.id===x).name)])];
         if(a.removeLabels)issue.labels=issue.labels.filter(x=>!a.removeLabels.some(y=>labels.find(l=>l.id===y).name===x));
@@ -67,7 +71,7 @@ test('discovery resolves canonical metadata without provisioning',async t=>{
  assert.equal(f.calls.some(([name])=>name.startsWith('save')||name.startsWith('create')),false);
 });
 function state(type='Feature',overrides={}) {
- return {'work-type':type,project,team,milestone,parent:null,status:'To Do','lifecycle-phase':'Intake',summary:'Outcome',description:'Scope and reason.',labels:[id(100),id(200+['Feature','Subfeature','Bug'].indexOf(type))],...overrides};
+ return {'work-type':type,project,team,milestone,parent:null,status:'To Do','lifecycle-phase':'Intake',summary:'Outcome',description:'Scope and reason.',labels:[id(100),id(200+['Feature','Subfeature','Bug'].indexOf(type))],assignee:id(900),priority:3,resources:[],...overrides};
 }
 function request(op,target,expected=null,reference=null) {
  return {'schema-version':1,kind:'clowder-linear-mutation',provider:'linear','mutation-id':`test-${op}`,operation:op,actor:'Architect','item-reference':reference,expected,target,reason:'Approved bounded change.',evidence:['artifact:approved-design'],'next-action':'Validate the result.'};

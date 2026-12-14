@@ -7,7 +7,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {LinearAdapter,STATUSES} from '../../scripts/linear-adapter.mjs';
 import {serviceState,fakeTool,uuid} from './fixtures/linear-service.mjs';
-const config={project:'Scope',team:'TEAM','mcp-server':'linear','phase-label-group':'Phases','type-label-group':'Types','required-statuses':STATUSES};
+const config={project:'Scope',team:'TEAM',user:uuid(900),integration:'mcp','mcp-endpoint':'https://mcp.linear.app/mcp','milestone-policy':'optional',hierarchy:{'max-depth':3},'mcp-server':'linear','phase-label-group':'Phases','type-label-group':'Types','required-statuses':STATUSES};
 async function fixture(t){
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'clowder-closure-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
  const repo=path.join(root,'repo');await fs.mkdir(repo);execFileSync('git',['init','-q',repo]);await fs.writeFile(path.join(repo,'.gitignore'),'.clowder/runtime/\n');await fs.mkdir(path.join(repo,'.clowder'));

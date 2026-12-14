@@ -6,7 +6,7 @@ import os from 'node:os';
 import {execFileSync} from 'node:child_process';
 import {LinearPlanningAdapter} from '../../scripts/linear-planning.mjs';
 import {fakeTool,serviceState,uuid} from './fixtures/linear-service.mjs';
-const config={project:'Scope',team:'TEAM','mcp-server':'linear','phase-label-group':'Phases','type-label-group':'Types','required-statuses':['To Do','Product Manager','Architect','Developer','Tester','Reviewer','Done']};
+const config={project:'Scope',team:'TEAM',user:uuid(900),integration:'mcp','mcp-endpoint':'https://mcp.linear.app/mcp','milestone-policy':'optional',hierarchy:{'max-depth':3},'mcp-server':'linear','phase-label-group':'Phases','type-label-group':'Types','required-statuses':['To Do','Product Manager','Architect','Developer','Tester','Reviewer','Done']};
 const target={project:uuid(2),team:uuid(1),name:'Approved Epic',description:'Bounded roadmap outcome.'};
 const request=(patch={})=>({'schema-version':1,kind:'clowder-linear-planning-mutation',provider:'linear','mutation-id':'epic-1',operation:'create',actor:'Product Manager','item-reference':null,expected:null,target,reason:'Approved product scope.',evidence:['PRD.md'],'next-action':'Define Features.',...patch});
 async function fixture(t,wrap=x=>x){const root=await fs.mkdtemp(path.join(os.tmpdir(),'clowder-planning-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));const repo=path.join(root,'repo');await fs.mkdir(repo);execFileSync('git',['init','-q',repo]);await fs.writeFile(path.join(repo,'.gitignore'),'.clowder/runtime/\n');const state=serviceState();return {root,repo,state,adapter:new LinearPlanningAdapter({repo,config,callTool:wrap(fakeTool(state))}),receipt:name=>path.join(root,name+'.json')};}

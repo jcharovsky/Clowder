@@ -8,7 +8,7 @@ import {LinearAdapter} from '../../scripts/linear-adapter.mjs';
 import {LinearPlanningAdapter} from '../../scripts/linear-planning.mjs';
 import {checkLinearHealth} from '../../scripts/linear-health.mjs';
 import {fakeTool,serviceState,uuid} from './fixtures/linear-service.mjs';
-const config={project:'Scope',team:'TEAM',integration:'mcp','mcp-server':'linear','mcp-endpoint':'https://mcp.linear.app/mcp','phase-label-group':'Phases','type-label-group':'Types','required-statuses':['To Do','Product Manager','Architect','Developer','Tester','Reviewer','Done']};
+const config={project:'Scope',team:'TEAM',user:uuid(900),integration:'mcp','mcp-server':'linear','mcp-endpoint':'https://mcp.linear.app/mcp','milestone-policy':'optional',hierarchy:{'max-depth':3},'phase-label-group':'Phases','type-label-group':'Types','required-statuses':['To Do','Product Manager','Architect','Developer','Tester','Reviewer','Done']};
 const server={name:'linear',enabled:true,transport:{type:'streamable_http',url:'https://mcp.linear.app/mcp'}};
 const runCommand=async()=>({stdout:JSON.stringify(server)});
 const retired='2026-11-16T14:52:01.474Z';
@@ -21,7 +21,7 @@ async function fixture(t){
  return {repo,root,state,callTool,adapter:new LinearAdapter({repo,config,callTool}),health:()=>checkLinearHealth({repo,config,callTool,runCommand})};
 }
 function request(target,patch={}){return {'schema-version':1,kind:'clowder-linear-mutation',provider:'linear','mutation-id':'active-metadata',operation:'create',actor:'Product Manager','item-reference':null,expected:null,target,reason:'Approved scope.',evidence:['TEST_PLAN.md'],'next-action':'Validate readiness.',...patch};}
-const feature={'work-type':'Feature',project:uuid(2),team:uuid(1),milestone:uuid(3),parent:null,status:'To Do','lifecycle-phase':'Intake',summary:'Outcome',description:'Approved scope.',labels:[uuid(100),uuid(200)]};
+const feature={'work-type':'Feature',project:uuid(2),team:uuid(1),milestone:uuid(3),parent:null,status:'To Do','lifecycle-phase':'Intake',summary:'Outcome',description:'Approved scope.',labels:[uuid(100),uuid(200)],assignee:uuid(900),priority:3,resources:[]};
 for(const field of ['retiredAt','archivedAt'])for(const name of ['Phases','Types','Intake','Clowder Feature'])test(`health and both mutation paths reject ${field} on required ${name} before writes`,async t=>{
  const f=await fixture(t);Object.assign(f.state.labels.find(l=>l.name===name),{archivedAt:null,retiredAt:null,[field]:retired});
  const diagnostic=new RegExp(`${name}.*retired or archived`);

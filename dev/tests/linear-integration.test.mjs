@@ -11,7 +11,7 @@ const read=async file=>JSON.parse(await fs.readFile(path.join(root,file),'utf8')
 const ajv=new Ajv2020({strict:true,allErrors:true});
 const schema=ajv.compile(await read('schemas/project.schema.json'));
 const baseline=YAML.parse(await fs.readFile(path.join(root,'templates/project-config-template.yaml'),'utf8'));
-function linear(){const c=structuredClone(baseline);delete c.jira;c.tracker.provider='linear';c.linear={project:'Scope',team:'TEAM',integration:'mcp','mcp-server':'linear','mcp-endpoint':'https://mcp.linear.app/mcp','phase-label-group':'Phases','type-label-group':'Types','required-statuses':['To Do','Product Manager','Architect','Developer','Tester','Reviewer','Done']};return c;}
+function linear(){const c=structuredClone(baseline);delete c.jira;c.tracker.provider='linear';c.linear={project:'Scope',team:'TEAM',user:'00000000-0000-4000-8000-000000000900',integration:'mcp','mcp-server':'linear','mcp-endpoint':'https://mcp.linear.app/mcp','milestone-policy':'required',hierarchy:{'max-depth':3},'phase-label-group':'Phases','type-label-group':'Types','required-statuses':['To Do','Product Manager','Architect','Developer','Tester','Reviewer','Done']};return c;}
 test('project schema accepts exactly one provider and complete adapter configuration',()=>{
  const c=linear();assert.equal(schema(c),true,JSON.stringify(schema.errors));
  for(const bad of [{...c,jira:baseline.jira},{...c,tracker:{}},{...c,tracker:{provider:'other'}}])assert.equal(schema(bad),false);
