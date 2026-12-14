@@ -2,62 +2,134 @@
 
 ## STATUS
 
-Slice 1 Jira assignee eligibility is accepted for its local provider boundary. Live acceptance remains blocked by an unverified REST-to-ACLI tenant binding.
+Focused retest completed at `4e7b571` on `feat/linear-compatibility`, 2026-12-14T16:12:30Z. D1 tenant binding now passes the deterministic eligibility boundary. The Chore provider mappings pass focused root tests. Batch assignment is not accepted because the requested preview and apply workflow has no consumer entrypoint, and `already-matched` entries are not reread before being reported as passed. No live provider or remote mutation was used.
 
 ## SOURCES
 
-- `dev/configured-user/PRD.md` acceptance outcomes A2 and A3.
-- `dev/configured-user/TECHNICAL_DESIGN.md`, Jira capability and eligibility sections.
-- `dev/configured-user/TEST_PLAN.md`, cases A2 through A4 and the tenant authentication constraint.
-- `scripts/jira-assignee.mjs` and `scripts/jira-entity-mutate.sh` at `d7ff852`.
-- `dev/tests/jira-assignee.test.mjs` and `dev/tests/jira-entity-mutate.sh`.
+- `dev/configured-user/PRD.md`, acceptance outcomes A2, A4, A5, A6, and A7.
+- `dev/configured-user/TECHNICAL_DESIGN.md`, explicit preview and apply contract, provider adapter contract, receipt, reread, recovery, and Chore lifecycle sections.
+- `dev/configured-user/TEST_PLAN.md`, cases A3, A5 through A10, and A12 through A14.
+- `dev/configured-user/ADR-001-jira-assignee-eligibility.md`, approved read-only Jira eligibility boundary.
+- `CONTEXT.md` and `JIRA_RULES.md`, provider hierarchy, ownership, mutation, and receipt rules.
+- `dev/configured-user/CHORE_DEVELOPER_EVIDENCE.md`, used only as a scope and claimed-evidence reference, not as independent proof.
+- Reviewed head `4e7b571`, including `scripts/assignment-batch.mjs`, `scripts/jira-assignee.mjs`, `scripts/linear-adapter.mjs`, and the existing mutation entrypoints.
 
 ## OUTPUTS
 
-- Focused independent retest of the official REST eligibility seam, ACLI create boundary, reread, receipt, and recovery fixture.
-- No product code or fixture changes.
+- This evidence file records the independent focal retest and two reproducible batch defects.
+- No product code, fixture, configuration, tracker card, or remote state was changed.
+- Git authorization for this worktree is local commit without push.
+
+## ENVIRONMENT
+
+| Field | Value |
+| --- | --- |
+| Worktree | `/Users/jcharovsky/Documents/Programacion/Proyectos/Clowder-stable-skills`. |
+| Branch and head | `feat/linear-compatibility`, `4e7b571aab8cc5b0ece6d9778b3710fe7f72b71d`. |
+| Runtime | Node `v26.7.0`, Bash `3.2.57`, macOS arm64. |
+| Secret handling | No `.env` file was read, displayed, or executed. No credential-bearing code was run. |
+| Provider access | No live Jira, Linear, ACLI write, MCP call, or remote service was used. |
 
 ## EVIDENCE
 
+### Focused automated checks
+
 | Check | Result |
 | --- | --- |
-| `node --test dev/tests/jira-assignee.test.mjs` | 3 passed, 0 failed. |
-| `./dev/tests/jira-entity-mutate.sh` | Passed. The configured account reached ACLI create, the reread preserved the account, recovery produced `recovered`, and replay produced `replayed` without a duplicate card. |
-| `node --test dev/tests/jira-assignee.test.mjs dev/tests/linear-integration.test.mjs` | 11 passed, 0 failed. The Linear compatibility cases remained green. |
-| `acli jira auth status --help` and `acli jira auth switch --help` | ACLI documents account status and switching by site, email, or both. No stable noninteractive site identity output was established because the live account was not queried. |
+| `node --test dev/tests/assignment-batch.test.mjs dev/tests/jira-assignee.test.mjs` | 9 passed, 0 failed. The batch library plan, provenance, stale-card, recovery callback, and exact Jira request checks passed. The Jira eligibility, tenant match, tenant mismatch, and missing-identity checks passed. |
+| `node --test --test-name-pattern='configured Chore' dev/tests/linear-adapter.test.mjs` | 1 passed, 0 failed. A configured Chore normalizes as an independent root, and a nested Chore is rejected. |
+| `./dev/tests/jira-entity-mutate.sh` | Passed. The fixture created a Chore with native Stage Parent and linked Epic grouping, and the existing Jira recovery and receipt paths passed. |
 
-The eligibility fixture verified an HTTPS base URL, project-scoped query, external Authorization header, redirect rejection, and sanitized results. It covered eligible, unknown, inactive, ambiguous, unauthorized, malformed, unavailable, missing-authentication, insecure-host, userinfo, and query-bearing URL inputs. Rejected eligibility paths did not invoke ACLI or emit a receipt.
+### D1 tenant binding
+
+The tenant fixture returned an ACLI project `self` URL for `jira.example`, accepted the matching REST host, and rejected `other.example` before the REST fetch. The mismatch fetch callback throws if called, and the test passed, proving no eligibility read occurred on mismatch. A project response without a provable tenant returned `unavailable`. This accepts D1 at the deterministic eligibility boundary. Live ACLI identity and live Jira writes remain unverified.
+
+### Chore root
+
+The Linear focused test passed the independent-root and nested-root rejection checks. The Jira fixture passed native `Chore`, native Stage Parent, and linked Epic grouping checks. The source also includes `Chore` in the root work-type validation and closure branches. A dedicated behavioral Chore setup, closure, and merged-delivery test was not present in this focal slice, so A7 is not independently accepted by this retest. The full validator remains the next coverage source for those gates.
+
+### Batch entrypoint probe
+
+The following probes were run against the real script path:
+
+```text
+node scripts/assignment-batch.mjs --help
+exit=0, stdout_bytes=0, stderr_bytes=0
+
+node scripts/assignment-batch.mjs preview
+exit=0, stdout_bytes=0, stderr_bytes=0
+
+node scripts/assignment-batch.mjs apply
+exit=0, stdout_bytes=0, stderr_bytes=0
+```
+
+`scripts/assignment-batch.mjs` has no `process.argv` parser, `main` function, or executable-module guard. Its exported apply functions require injected callbacks. The only production references are the `LinearAdapter` methods `previewAssignment` and `applyAssignment`. No shell entrypoint or consumer caller enumerates cards, loads a reviewed plan, calls the Jira dispatcher, or publishes a batch receipt. `scripts/tracker-mutate.sh` and `scripts/linear-mutate.sh` accept ordinary request and receipt files only.
+
+### Independent `already-matched` replay probe
+
+The following minimal harness created a valid plan whose target assignee was `user:new`, then returned a changed current card with assignee `user:other` from `readCard`:
+
+```text
+{"reads":0,"result":{"kind":"clowder-assignment-result","schema-version":1,"provider":"linear","result":"passed","entries":[{"card-id":"TEAM-1","status":"already-matched"}]}}
+```
+
+The plan was reported as passed without calling `readCard`. The probe is deterministic and red-capable. It exercises the exact `already-matched` branch of `applyAssignmentPlan` without a provider or secret. The expected result is a stale or conflicted entry, not a successful `already-matched` result.
+
+### Recovery and receipt limitation
+
+The library test exercises recovery through a fake `applyAssignee` callback and an in-memory card map. The Jira entity fixture independently verifies the normal Jira edit receipt and replay machinery. The batch-specific path does not reach that adapter in this branch because `applyJiraAssignmentPlan` requires a caller-supplied `mutate` callback and `applyLinearAssignmentPlan` requires a caller-supplied adapter and external receipt path. Therefore no batch-specific real receipt or recovery proof exists until the missing consumer entrypoint is implemented.
 
 ## DECISIONS
 
-- The local REST boundary is correctly fail-closed for authentication, host syntax, redirects, response shape, and account eligibility.
-- ACLI remains the only Jira write boundary. The successful fixture create and recovery path carries `--assignee account:fixture` and rereads the same account ID.
+- Accept D1 only for the deterministic Jira eligibility boundary. Keep live Jira acceptance blocked until an authorized live Doctor and read-only preview are approved.
+- Accept the focused Chore root mapping checks. Do not mark the full Chore lifecycle outcome accepted without setup, gate, closure, and delivery evidence.
+- Do not accept batch preview or apply. The implementation is a library seam without an executable consumer workflow, and its `already-matched` branch can report stale state as passed.
+- Do not create or mutate Jira Bugs from this retest. The defects are in the assigned Feature slice and no live tracker mutation was authorized.
 
 ## DEFECTS
 
-### D1, P1, REST eligibility is not bound to the ACLI tenant
+### B1, P1, batch preview and apply have no executable consumer entrypoint
 
-**Reproduction.** Configure `jira.rest-base-url` for `https://tenant-a.atlassian.net` while the authenticated ACLI session writes to `tenant-b.atlassian.net`. The eligibility reader queries tenant A using the configured project key and account ID. The subsequent ACLI create or assignment writes to tenant B. The implementation checks that the REST URL is HTTPS and that the response contains the configured account, but it does not compare the REST host with the active ACLI site or verify a shared tenant identity.
+**Reproduction.** Run `node scripts/assignment-batch.mjs --help`, `node scripts/assignment-batch.mjs preview`, or `node scripts/assignment-batch.mjs apply`. Each exits successfully with no output. Search the real consumers for `assignment-batch`, `applyAssignmentPlan`, `applyLinearAssignmentPlan`, `applyJiraAssignmentPlan`, `previewAssignment`, and `applyAssignment`. Only library exports and the `LinearAdapter` methods are found.
 
-**Impact.** A user can be reported eligible for one tenant while the mutation targets another. A project key and account ID are not sufficient cross-tenant identity. This can produce a false eligibility result, an avoidable write failure, or assignment to an unintended account if identifiers overlap.
+**Observed.** No command accepts provider configuration, enumerates managed Jira or Linear cards, writes an external plan artifact, invokes the Jira or Linear adapter, or publishes a per-card receipt and batch summary. The tests call functions with manually injected readers, writers, adapters, and receipt callbacks.
 
-**Evidence.** `resolveJiraAssignee` accepts an arbitrary secure host and receives no ACLI site identity. The inspected ACLI help documents `auth switch --site`, but the implementation neither selects a site nor reads a stable current-site identity. The deterministic tests assert the requested host and header, but do not assert that the host is the active ACLI tenant.
+**Expected.** A documented preview operation must produce a digest-bound plan from real consumer configuration and provider discovery. An explicit apply operation must consume that plan, call the provider adapter for each eligible card, reread it, and publish durable receipts through the existing provider boundaries.
 
-**Required outcome.** Bind the REST reader and ACLI mutation to one configured Jira site. The Doctor and creation gate must fail closed when the active ACLI site cannot be established or differs from the REST host. Add a fixture with two tenants and assert zero ACLI writes on mismatch. A documented, stable ACLI site identity or an approved external binding is required before live acceptance.
+**Impact.** A consumer cannot execute A4 or A5 through Clowder's normal workflow. The tested library seam does not prove provider writes, recovery, or receipts. This is a P1 blocker for the assignment workflow.
+
+**Required disposition.** Developer adds a real preview and apply entrypoint, wires both providers and the external plan and receipt contract, documents its arguments, and adds an end-to-end fixture that reaches each adapter without a manually supplied callback.
+
+### B2, P1, `already-matched` entries skip the required reread
+
+**Reproduction.** Build a plan for a card whose preview assignee is `user:new`. Before apply, make `readCard` return the same card with assignee `user:other`. The independent probe above records `reads=0` and returns `result=passed` with `status=already-matched`.
+
+**Source.** `applyAssignmentPlan` short-circuits `entry.classification === 'already-matched'` before calling `readCard`. The Technical Design requires apply to reread every entry immediately before writing, and TEST_PLAN cases A7 through A10 require changed assignee and stale-plan protection.
+
+**Expected.** Apply rereads the card and reports a stale or conflicted entry when the assignee changed after preview. It must not report a successful batch when the entry was not verified.
+
+**Impact.** A reviewed plan can report full success while the card no longer has the configured assignee. This is a P1 integrity defect in A4 and A5, even though no incorrect write occurs.
+
+**Required disposition.** Developer rereads `already-matched` entries, verifies the complete preserved snapshot and current assignee, and adds a regression case that fails on the current head and passes after the fix.
 
 ## ASSUMPTIONS
 
-- The user-approved REST capability supplies authentication externally and is read-only. No credential value was inspected or persisted.
-- The configured account ID is intended to be stable within one Jira tenant and is not a cross-tenant identity proof.
+- The approved Jira REST capability remains read-only and receives authentication outside the repository. No credential value was inspected or persisted.
+- D1's ACLI project `self` URL is the intended stable tenant identity for the configured provider session. This is accepted only in the deterministic fixture until live verification.
+- The assignment plan's external artifacts and receipts are required to remain outside the product repository, as required by the design.
 
 ## RISKS
 
-- Live Jira creation and assignment should remain blocked until D1 is resolved. The existing no-auth and unavailable diagnostics do not detect a valid but unrelated tenant.
+- The missing batch entrypoint leaves the core existing-card assignment outcome unexecutable and prevents real receipt and recovery verification.
+- The `already-matched` short-circuit can hide assignee drift and produce a false `passed` batch result.
+- Chore root mapping is covered, but independent lifecycle, setup, closure, and merged-delivery behavior remains unverified by this focal slice.
+- Live Jira tenant, authentication, and provider write acceptance remain blocked by the explicit no-live boundary.
 
 ## QUESTIONS
 
-- Which supported ACLI or external authentication surface provides a stable current site identity that Clowder may compare with `jira.rest-base-url` without switching accounts or reading secrets?
+- Which supported command should own the provider-neutral preview and apply operations, and where should it persist the external plan and per-card receipts?
+- Should a changed `already-matched` assignee be classified as `stale-card-snapshot` or a distinct conflict reason?
 
 ## NEXT_GATE
 
-Developer remediation of D1, followed by a focused Tester retest with tenant-mismatch and zero-write fixtures. The other Slice 1 local checks are green.
+Developer remediates B1 and B2, adds real-consumer adapter and receipt fixtures, and adds the Chore setup, gate, closure, and delivery regression. Tester reruns the focal checks, then the Orchestrator runs the full validator. Live Doctor and read-only preview remain separate, explicitly authorized gates.
