@@ -70,7 +70,7 @@
     "actor": {
       "enum": ["Orchestrator", "Product Manager", "Architect", "Developer", "Tester", "Reviewer"]
     },
-    "work-type": {"enum": ["Stage", "Epic", "Feature", "Subfeature", "Bug"]},
+    "work-type": {"enum": ["Stage", "Epic", "Feature", "Subfeature", "Bug", "Chore"]},
     "existing-card": {
       "type": "object",
       "additionalProperties": false,
@@ -139,7 +139,8 @@
       "required": ["summary", "description"],
       "properties": {
         "summary": {"type": "string", "minLength": 1},
-        "description": {"type": "string", "minLength": 1}
+        "description": {"type": "string", "minLength": 1},
+        "assignee": {"oneOf": [{"type": "string", "pattern": "^[A-Za-z0-9:_-]{1,255}$"}, {"type": "null"}]}
       }
     },
     "edit": {

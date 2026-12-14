@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Jira Feature | JIRA-123 |
+| Tracker Feature | JIRA-123 |
 | PRD revision | 1 |
 | Artifact Status | Draft |
 | Author | Replace with author |

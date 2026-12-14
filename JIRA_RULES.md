@@ -4,28 +4,30 @@ This is the authoritative Jira contract for every Clowder agent. Read it before 
 
 ## Card Types
 
-Clowder uses exactly 5 Jira work types:
+Clowder uses exactly 6 Jira work types:
 
 - **Stage.** The native Parent scope for all cards in 1 planning scope.
 - **Epic.** A group of related Features inside a Stage.
 - **Feature.** An independently shippable product outcome with 1 PRD, 1 Technical Design, 1 Test Plan, 1 branch, 1 worktree, and 1 pull request.
-- **Subfeature.** A bounded technical or product part of a Feature. It shares the Feature branch, worktree, and pull request.
+- **Chore.** An independently deliverable maintenance or migration outcome with the same artifacts, branch, worktree, pull request, and closure gates as a Feature. It is never a subtask.
+- **Subfeature.** A bounded technical or product part of a Feature or Chore. It shares the root branch, worktree, and pull request.
 - **Bug.** A defect attached to exactly 1 Subfeature.
 
 Clowder does not use Task, Story, Sub-task, or any smaller tracked work type. Acceptance criteria, checklists, and implementation steps remain content inside a card.
 
 ## 2 Relationships
 
-Each Epic, Feature, Subfeature, and Bug has the native Stage Parent. Applicable cards also have the linked decomposition relationship below.
+Each Epic, Feature, Chore, Subfeature, and Bug has the native Stage Parent. Applicable cards also have the linked decomposition relationship below.
 
 ### Native Stage Parent
 
-Set Jira's native **Parent** field directly on every Epic, Feature, Subfeature, and Bug. All 4 cards reference the same Stage. This relationship is not hereditary.
+Set Jira's native **Parent** field directly on every Epic, Feature, Chore, Subfeature, and Bug. All cards reference the same Stage. This relationship is not hereditary.
 
 ```text
 Stage
 ├── Epic
 ├── Feature
+├── Chore
 ├── Subfeature
 └── Bug
 ```
@@ -67,12 +69,12 @@ Every player role can create Jira cards. Creation authority is distributed, but 
 
 Normal creation responsibilities are:
 
-- The Product Manager creates or refines Stages, Epics, and Features.
-- The Architect creates technical Subfeatures under Features.
+- The Product Manager creates or refines Stages, Epics, Features, and Chores.
+- The Architect creates technical Subfeatures under Features or Chores.
 - The Developer, Tester, or Reviewer creates Bugs under Subfeatures when a defect is discovered.
 - Any role may create another valid card when the current work requires it, subject to the same parent, Status, and handoff checks.
 
-Every card creation uses the `create` operation of `scripts/jira-mutate.sh`. The adapter creates the card in `To Do`, applies exactly 1 Lifecycle Phase label, sets the native Stage Parent when required, creates the linked parent when required, and verifies the resulting hierarchy before returning the new card key.
+Every card creation uses the `create` operation of `scripts/tracker-mutate.sh`. The adapter creates the card in `To Do`, applies exactly 1 Lifecycle Phase label, sets the native Stage Parent when required, creates the linked parent when required, and verifies the resulting hierarchy before returning the new card key.
 
 ## Status and Handoffs
 
@@ -127,7 +129,9 @@ Lifecycle Phase and Status are independent. A role may advance Lifecycle Phase w
 
 ## Deterministic Jira State Mutation
 
-Every Jira card creation, summary or description edit, linked `Child` relationship change, Lifecycle Phase change, and Status transition uses `scripts/jira-mutate.sh`. Direct ACLI create, edit, link, and transition calls are invalid Clowder mutations, except explicit cleanup of disposable integration-test cards.
+The provider-neutral dispatcher selects the preserved `scripts/jira-mutate.sh` ACLI adapter for Jira repositories. The legacy adapter entry point remains available, and its Linear guard routes to MCP without invoking ACLI.
+
+Every Jira card creation, summary or description edit, linked `Child` relationship change, Lifecycle Phase change, and Status transition uses `scripts/tracker-mutate.sh`. Direct ACLI create, edit, link, and transition calls are invalid Clowder mutations, except explicit cleanup of disposable integration-test cards.
 
 The schema-version `1` request supports 4 operations:
 
@@ -140,9 +144,11 @@ Every request carries a stable mutation ID, actor, exact expected state, reason,
 
 Creation embeds a request-digest-bound recovery marker in the Jira description. An ignored recovery journal under `.clowder/runtime/jira-creation/`, keyed by mutation ID, retains the created Jira key and prevents an ambiguous failed create call from being repeated before Jira search indexing completes. Linked-parent replacement deletes the verified source link before creating the verified target link. A retry safely resumes from the temporary no-parent state. Summary and description edits accept only the declared source or target value during recovery.
 
-Retries with the same mutation ID and request digest are safe. Reusing a mutation ID with different content, stale source state, unauthorized actor, hierarchy defect, or ambiguous partial state is rejected. A failed or ambiguous operation creates no success receipt.
+Retries with the same mutation ID and request digest are safe. Reusing a mutation ID with different content, stale source state, unauthorized actor, hierarchy defect, or ambiguous partial state is rejected. A failed or ambiguous operation creates no success receipt. All Jira mutation paths use the [shared external receipt publisher](dev/ARCHITECTURE.md#external-receipt-publication), which rejects replaced receipt ancestors and occupied file, directory, or symlink leaves. Publication failure preserves durable records for the identical mutation ID and digest retry.
 
-For direct Feature closure, the wrapper also rereads every linked Subfeature and Bug. It verifies Status `Done`, Lifecycle Phase `Complete`, the direct Stage Parent, the linked parent, type, direction, and cardinality before recording intent.
+Jira assignee eligibility (`scripts/jira-assignee.mjs`) uses the official read-only Jira REST assignable-user endpoint bound to the tenant origin returned by `acli jira project view --key ... --json`, with externally supplied authentication (`CLOWDER_JIRA_REST_AUTHORIZATION`). Missing authentication, tenant mismatch, unavailable endpoints, or inactive/ambiguous accounts fail closed before managed writes. All Jira writes remain on ACLI.
+
+For direct Feature or Chore closure, the wrapper also rereads every linked Subfeature and Bug. It verifies Status `Done`, Lifecycle Phase `Complete`, the direct Stage Parent, the linked parent (`Feature` or `Chore` for Subfeatures), type, direction, and cardinality before recording intent. A root `Chore` with no linked Subfeatures may close directly; a `Feature` requires at least 1 linked Subfeature.
 
 **This is a recoverable serial transaction, not an atomic Jira compare-and-swap.** ACLI exposes reads, comments, creates, edits, links, and Status transitions as separate calls. Safety therefore depends on Clowder's exactly 1 Active Owner invariant and exclusive use of this adapter.
 
@@ -170,5 +176,5 @@ Before accepting a Jira mutation or handoff, the Orchestrator verifies:
 - The Labels field contains exactly 1 canonical Lifecycle Phase label and nothing else.
 - The transition is allowed from the current Status.
 - The handoff contains evidence and a receiving action.
-- Every Jira creation, metadata edit, relationship change, Lifecycle Phase change, or Status transition has a successful `jira-mutate.sh` receipt whose mutation ID and request digest match the durable Jira records.
+- Every Jira creation, metadata edit, relationship change, Lifecycle Phase change, or Status transition has a successful Jira adapter receipt whose mutation ID and request digest match the durable Jira records.
 - Parent cards remain open until their linked child work is complete and the Feature gates pass.

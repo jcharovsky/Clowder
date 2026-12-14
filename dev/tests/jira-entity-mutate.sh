@@ -79,6 +79,19 @@ jq -n '{
   }
 }' > "$mock_state_dir/FIX-11.json"
 
+jq -n '{
+  key: "FIX-2",
+  fields: {
+    summary: "Epic fixture",
+    description: "Epic fixture.",
+    status: {name: "To Do"},
+    labels: ["Design"],
+    issuetype: {name: "Epic"},
+    parent: {key: "FIX-1", fields: {issuetype: {name: "Stage"}}},
+    issuelinks: []
+  }
+}' > "$mock_state_dir/FIX-2.json"
+
 mutation_env=(
   PATH="$mock_bin:$PATH"
   CLOWDER_TEST_JIRA_STATE_DIR="$mock_state_dir"
@@ -115,6 +128,26 @@ jq -n '{
   }
 }' > "$create_request"
 
+if legacy_create_output="$("$ROOT/scripts/jira-mutate.sh" --repo "$repo" --request "$create_request" --receipt "$fixture_root/legacy-create-receipt.json" --json 2>&1)"; then
+  fail 'legacy Jira creation unexpectedly succeeded without a configured user'
+fi
+assert_contains "$legacy_create_output" 'jira.user is required for new managed Jira card creation'
+[[ "$(grep -c '^jira workitem create ' "$mock_log")" == 0 ]] || fail 'userless Jira creation reached the ACLI create command'
+
+update_yaml_values "$repo/.clowder/project.yaml" jira.user 'acct:fixture'
+real_node="$(command -v node)"
+cat > "$mock_bin/node" <<EOF
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ "\${1:-}" == "$ROOT/scripts/jira-assignee.mjs" ]]; then
+  printf '%s\\n' '{"ok":true,"status":"eligible","accountId":"acct:fixture","digest":"fixture"}'
+  exit 0
+fi
+exec "$real_node" "\$@"
+EOF
+chmod +x "$mock_bin/node"
+: > "$mock_log"
+
 : > "$mock_fail_link_once"
 if create_failure_output="$("$ROOT/scripts/jira-mutate.sh" --repo "$repo" --request "$create_request" --receipt "$create_receipt" --json 2>&1)"; then
   fail 'creation unexpectedly succeeded when linked-parent creation failed'
@@ -131,8 +164,10 @@ assert_contains "$create_output" '"ok": true'
 created_card="$(jq -r '.card["key"]' "$create_receipt")"
 [[ "$created_card" == FIX-30 ]] || fail 'creation receipt does not contain the created Jira card'
 [[ "$(jq -r '.fields.issuetype.name' "$mock_state_dir/FIX-30.json")" == Subfeature ]] || fail 'created card has the wrong work type'
+[[ "$(grep -c '^jira workitem create .*--assignee acct:fixture' "$mock_log")" == 1 ]] || fail 'Jira create did not receive the configured assignee'
 [[ "$(jq -r '.fields.status.name' "$mock_state_dir/FIX-30.json")" == 'To Do' ]] || fail 'created card has the wrong Status'
 [[ "$(jq -r '.fields.labels | join(",")' "$mock_state_dir/FIX-30.json")" == Design ]] || fail 'created card has the wrong Lifecycle Phase label'
+[[ "$(jq -r '.fields.assignee.accountId' "$mock_state_dir/FIX-30.json")" == 'acct:fixture' ]] || fail 'created card has the wrong assignee'
 [[ "$(jq -r '.fields.parent["key"]' "$mock_state_dir/FIX-30.json")" == FIX-1 ]] || fail 'created card has the wrong native Stage Parent'
 linked_parent="$(jq -r '.fields.issuelinks[] | select(.outwardIssue != null) | .outwardIssue["key"]' "$mock_state_dir/FIX-30.json")"
 [[ "$linked_parent" == FIX-10 ]] || fail 'created card has the wrong linked parent'
@@ -283,5 +318,26 @@ jq '.create.summary = "Conflicting creation payload"' "$create_request" > "$conf
 conflicting_create_output="$("$ROOT/scripts/jira-mutate.sh" --repo "$repo" --request "$conflicting_create_request" --receipt "$fixture_root/conflicting-create-receipt.json" --json 2>&1 || true)"
 assert_contains "$conflicting_create_output" 'mutation ID already exists with a different request digest'
 [[ "$(grep -c '^jira workitem create ' "$mock_log")" == 1 ]] || fail 'conflicting creation replay duplicated the Jira card'
+
+printf '%s\n' 'FIX-31' > "$mock_next_key"
+chore_request="$fixture_root/chore-create-request.json"
+chore_receipt="$fixture_root/chore-create-receipt.json"
+jq '
+  .["mutation-id"] = "FIX-create-chore-1" |
+  .actor = "Architect" |
+  .card["work-type"] = "Chore" |
+  .card["linked-parent"] = "FIX-2" |
+  .create.summary = "Independent Chore fixture" |
+  .create.description = "Outcome: validate generic maintenance work.\nReason: exercise Chore support.\nSource: Architect decomposition." |
+  .create.reason = "The approved design permits an independent Chore root." |
+  .create["next-action"] = "Dispatch the Chore when development is ready."
+' "$create_request" > "$chore_request"
+chore_output="$($ROOT/scripts/jira-mutate.sh --repo "$repo" --request "$chore_request" --receipt "$chore_receipt" --json)"
+assert_contains "$chore_output" '"ok": true'
+chore_card="$(jq -r '.card.key' "$chore_receipt")"
+[[ "$chore_card" == FIX-31 ]] || fail 'Chore receipt does not contain the created Jira card'
+[[ "$(jq -r '.fields.issuetype.name' "$mock_state_dir/$chore_card.json")" == Chore ]] || fail 'created Chore has the wrong work type'
+[[ "$(jq -r '.fields.parent.key' "$mock_state_dir/$chore_card.json")" == FIX-1 ]] || fail 'created Chore has the wrong native Stage Parent'
+[[ "$(jq -r '.fields.issuelinks[] | select(.outwardIssue != null) | .outwardIssue.key' "$mock_state_dir/$chore_card.json")" == FIX-2 ]] || fail 'created Chore has the wrong Epic grouping parent'
 
 printf '%s\n' 'jira entity mutation tests passed'

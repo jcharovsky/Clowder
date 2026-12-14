@@ -37,10 +37,7 @@ config="$(repo_config "$repo_path")"
 [[ -f "$request_file" && ! -L "$request_file" ]] || relationship_die "request must be a regular, non-symbolic file: $request_file"
 validate_json "$request_file" || relationship_die "request is not valid JSON: $request_file"
 path_is_within "$request_file" "$repo_path" && relationship_die 'request path must be outside the product repository'
-receipt_parent="$(dirname -- "$receipt_file")"
-[[ -d "$receipt_parent" ]] || relationship_die "receipt parent directory does not exist: $receipt_parent"
-[[ ! -e "$receipt_file" && ! -L "$receipt_file" ]] || relationship_die "receipt path already exists: $receipt_file"
-path_is_within "$receipt_file" "$repo_path" && relationship_die 'receipt path must be outside the product repository'
+receipt_binding="$(python3 "$SCRIPT_DIR/receipt-publication.py" prepare "$repo_path" "$receipt_file")" || relationship_die 'receipt path is unsafe or unavailable'
 
 require_command jq
 require_command acli
@@ -86,7 +83,7 @@ next_action="$(jq -r '.relationship["next-action"]' "$request_file")"
 
 valid_jira_key "$card_id" || relationship_die "invalid Jira card key: $card_id"
 [[ "${card_id%%-*}" == "$jira_project" ]] || relationship_die 'Jira card belongs to a different configured project'
-[[ "$work_type" =~ ^(Stage|Epic|Feature|Subfeature|Bug)$ ]] || relationship_die "invalid Jira work type: $work_type"
+[[ "$work_type" =~ ^(Stage|Epic|Feature|Subfeature|Bug|Chore)$ ]] || relationship_die "invalid Jira work type: $work_type"
 if [[ "$work_type" == Stage ]]; then
   [[ -z "$stage_parent" ]] || relationship_die 'a Stage cannot have a native Parent'
   [[ -z "$to_parent" ]] || relationship_die 'a Stage cannot receive a linked Child parent'
@@ -105,7 +102,7 @@ completion_marker="CLOWDER_JIRA_MUTATION_COMPLETION v1 id=$mutation_id sha256=$r
 intent_prefix="CLOWDER_JIRA_MUTATION_INTENT v1 id=$mutation_id "
 completion_prefix="CLOWDER_JIRA_MUTATION_COMPLETION v1 id=$mutation_id "
 
-tmp_dir="$(mktemp -d "$receipt_parent/.clowder-jira-relationship.XXXXXX")"
+tmp_dir="$(mktemp -d "/tmp/clowder-jira-relationship.XXXXXX")"
 cleanup() {
   rm -rf -- "$tmp_dir"
 }
@@ -170,11 +167,11 @@ validate_card() {
   ((count <= 1)) || relationship_die "$work_type has more than 1 linked Child parent"
   invalid_direction_count="$(jq --arg link_type "$jira_link_type" '[.fields.issuelinks[]? | select(.type.name == $link_type and .outwardIssue != null and .type.outward != "is child of")] | length' "$card_file")"
   [[ "$invalid_direction_count" == 0 ]] || relationship_die 'linked Child relationship has an invalid parent direction'
-  if ((count == 1)) && [[ "$work_type" =~ ^(Feature|Subfeature|Bug)$ ]]; then
+  if ((count == 1)) && [[ "$work_type" =~ ^(Feature|Chore|Subfeature|Bug)$ ]]; then
     actual_parent_type="$(jq -r --arg link_type "$jira_link_type" '.fields.issuelinks[] | select(.type.name == $link_type and .outwardIssue != null) | .outwardIssue.fields.issuetype.name // empty' "$card_file")"
     case "$work_type" in
-      Feature) [[ "$actual_parent_type" == Epic ]] || relationship_die 'Feature linked parent is not an Epic' ;;
-      Subfeature) [[ "$actual_parent_type" == Feature ]] || relationship_die 'Subfeature linked parent is not a Feature' ;;
+      Feature|Chore) [[ "$actual_parent_type" == Epic ]] || relationship_die "$work_type linked parent is not an Epic" ;;
+      Subfeature) [[ "$actual_parent_type" =~ ^(Feature|Chore)$ ]] || relationship_die 'Subfeature linked parent is not a Feature or Chore' ;;
       Bug) [[ "$actual_parent_type" == Subfeature ]] || relationship_die 'Bug linked parent is not a Subfeature' ;;
     esac
   fi
@@ -183,7 +180,7 @@ validate_card() {
 
 expected_parent_type=''
 case "$work_type" in
-  Feature) expected_parent_type=Epic ;;
+  Feature|Chore) expected_parent_type=Epic ;;
   Subfeature) expected_parent_type=Feature ;;
   Bug) expected_parent_type=Subfeature ;;
 esac
@@ -197,7 +194,12 @@ validate_parent_card() {
   actual_type="$(jq -r '.fields.issuetype.name // empty' "$parent_file")"
   actual_stage="$(jq -r '.fields.parent["key"] // empty' "$parent_file")"
   actual_stage_type="$(jq -r '.fields.parent.fields.issuetype.name // empty' "$parent_file")"
-  [[ "$actual_type" == "$expected_parent_type" ]] || relationship_die "$work_type linked parent must be a $expected_parent_type, found ${actual_type:-missing}"
+  case "$work_type" in
+    Feature|Chore) [[ "$actual_type" == Epic ]] || relationship_die "$work_type linked parent must be an Epic, found ${actual_type:-missing}" ;;
+    Subfeature) [[ "$actual_type" =~ ^(Feature|Chore)$ ]] || relationship_die "Subfeature linked parent must be a Feature or Chore, found ${actual_type:-missing}" ;;
+    Bug) [[ "$actual_type" == Subfeature ]] || relationship_die "Bug linked parent must be a Subfeature, found ${actual_type:-missing}" ;;
+    *) [[ "$actual_type" == "$expected_parent_type" ]] || relationship_die "$work_type linked parent must be a $expected_parent_type, found ${actual_type:-missing}" ;;
+  esac
   [[ "$actual_stage" == "$stage_parent" && "$actual_stage_type" == Stage ]] || relationship_die 'linked parent belongs to a different or invalid Stage'
 }
 
@@ -365,7 +367,7 @@ jq -n \
     "durable-records": {intent: "jira-comment", completion: "jira-comment"}
   }' > "$receipt_tmp"
 
-ln "$receipt_tmp" "$receipt_file" || relationship_die "receipt path was created concurrently: $receipt_file"
+python3 "$SCRIPT_DIR/receipt-publication.py" publish-binding "$receipt_binding" "$receipt_tmp" || relationship_die "receipt path was created concurrently: $receipt_file"
 if [[ "$json" == true ]]; then
   jq -n --arg receipt "$receipt_file" --arg mode "$mode" --arg card "$card_id" '{ok: true, receipt: $receipt, mode: $mode, card: $card}'
 else

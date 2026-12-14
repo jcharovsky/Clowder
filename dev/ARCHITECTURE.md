@@ -2,7 +2,7 @@
 
 **Status:** Authoritative current-state architecture for Clowder `0.1.0`.
 
-Clowder is a local development methodology and thin Codex orchestration layer. It coordinates 1 Product Manager, Architect, Developer, Tester, and Reviewer around 1 independently shippable Feature at a time. Jira, Git, GitHub, CI, and versioned Feature artifacts remain the durable sources of truth.
+Clowder is a local development methodology and thin Codex orchestration layer. It coordinates 1 Product Manager, Architect, Developer, Tester, and Reviewer around 1 independently shippable Feature at a time. A consumer repository selects exactly one tracker, Jira through ACLI or Linear through the official MCP, while Git, GitHub, CI, and versioned Feature artifacts remain durable sources of truth.
 
 This document explains the finished system. Historical plans, pilots, and audits are not architectural authorities.
 
@@ -10,10 +10,10 @@ This document explains the finished system. Historical plans, pilots, and audits
 
 Clowder provides:
 
-- A gated development methodology from Jira intake through merge and closure.
-- Native Codex role definitions, 3 Clowder-specific skills, and 16 bundled upstream skills.
-- Deterministic scripts for onboarding, setup, validation, Jira mutation, approvals, recovery, and pull-request preparation.
-- Versioned templates and schemas for project configuration, Feature artifacts, handoffs, Jira mutations, and merge receipts.
+- A gated development methodology from tracker intake through merge and closure.
+- Native Codex role definitions, Clowder-specific skills, and 16 bundled upstream skills.
+- Deterministic scripts for onboarding, setup, validation, tracker mutation, approvals, recovery, and pull-request preparation.
+- Versioned templates and schemas for project configuration, Feature artifacts, handoffs, tracker mutations, and merge receipts.
 - Supacode integration for the visible Orchestrator terminal and Feature worktrees.
 - Task-based model and reasoning routing.
 
@@ -44,7 +44,7 @@ Codex Orchestrator
         ▼
 Deterministic Clowder Scripts
         │
-        ├── Jira and ACLI
+        ├── Configured Jira/ACLI or official Linear/MCP
         ├── Git and Feature Worktrees
         ├── GitHub and CI
         └── Supacode
@@ -52,11 +52,11 @@ Deterministic Clowder Scripts
 
 The **HITL** communicates with specialist roles through the **Orchestrator**. A specialist returns a clarification request to the Orchestrator. The Orchestrator deduplicates the question, asks HITL, records the answer in the owning artifact, and resumes the same role.
 
-The **Orchestrator** coordinates the workflow, validates contracts, selects the next role, chooses a task route, and enforces gates. It never owns a Jira card and does not perform specialist work.
+The **Orchestrator** coordinates the workflow, validates contracts, selects the next role, chooses a task route, and enforces gates. It never owns a tracker issue and does not perform specialist work.
 
-The **5 player roles** own semantic work and Jira cards during their stages. Exactly 1 player is active at a time. Tester completes before Reviewer begins. Remediation returns ownership to Developer, then affected Testing and Review repeat serially.
+The **5 player roles** own semantic work and tracker issues during their stages. Exactly 1 player is active at a time. Tester completes before Reviewer begins. Remediation returns ownership to Developer, then affected Testing and Review repeat serially.
 
-**Deterministic scripts** perform work whose outcome is objectively checkable. Scripts never become Jira owners and never replace semantic approval.
+**Deterministic scripts** perform work whose outcome is objectively checkable. Scripts never become tracker owners and never replace semantic approval.
 
 **Supacode** provides repository, worktree, terminal, and tab management. Supacode tabs and agent transcripts are coordination surfaces, not durable records.
 
@@ -68,13 +68,13 @@ Clowder enforces these invariants:
 - Exactly 1 player owns and executes a child card at a time.
 - An idle or retained agent thread does not authorize concurrent work.
 - The Orchestrator closes an accepted role thread before dispatching the next player.
-- Each independently shippable Feature maps to 1 Jira Feature, Feature directory, PRD, Technical Design, Test Plan, branch, active worktree, and pull request.
-- Subfeatures and Bugs share their Feature branch, worktree, artifacts, and pull request.
-- Every Jira card has exactly 1 canonical Status and exactly 1 canonical Lifecycle Phase label.
-- Every Epic, Feature, Subfeature, and Bug has the same direct native Stage Parent.
-- Every linked card has at most 1 decomposition parent.
-- A Bug is linked to a Subfeature, never directly to a Feature.
-- Every supported Jira write passes through the recoverable Jira mutation adapter.
+- Each independently shippable Feature or Chore maps to 1 provider-qualified root issue, root directory, PRD, Technical Design, Test Plan, branch, active worktree, and pull request.
+- Subfeatures and Bugs share their root branch, worktree, artifacts, and pull request.
+- Every executable tracker issue has exactly 1 canonical Status and exactly 1 canonical Lifecycle Phase label.
+- Every Jira Epic, Feature, Chore, Subfeature, and Bug has the same direct native Stage Parent.
+- Every decomposed issue has at most 1 decomposition parent.
+- A Bug belongs to a Subfeature, never directly to a Feature.
+- Every supported tracker write passes through the provider-neutral dispatcher and a verified recoverable adapter.
 - Downstream work never begins before its gate passes.
 - A changed approved input invalidates every dependent approval and evidence record.
 - Chat, summaries, and memory never replace primary evidence.
@@ -85,7 +85,7 @@ The independently shippable unit is the **Feature**.
 
 Each Feature owns:
 
-- 1 Jira Feature card.
+- 1 provider-qualified tracker Feature issue.
 - 1 Feature directory.
 - 1 `PRD.md`.
 - 1 `TECHNICAL_DESIGN.md`.
@@ -101,7 +101,7 @@ The worktree is allocated after the Feature identity is stable and before Featur
 
 ## 5. Jira Domain Model
 
-Clowder uses exactly 5 Jira work types:
+Clowder uses exactly 6 Jira work types:
 
 ```text
 Native Stage Parent
@@ -109,18 +109,22 @@ Native Stage Parent
 Stage
 ├── Epic
 ├── Feature
+├── Chore
 ├── Subfeature
 └── Bug
 
 Linked Child Decomposition
 
 Epic
-└── Feature
+├── Feature
+│   └── Subfeature
+│       └── Bug
+└── Chore
     └── Subfeature
         └── Bug
 ```
 
-The native **Parent** field assigns every Epic, Feature, Subfeature, and Bug directly to the same Stage. Stage membership is never inherited through linked work items.
+The native **Parent** field assigns every Epic, Feature, Chore, Subfeature, and Bug directly to the same Stage. Stage membership is never inherited through linked work items.
 
 The custom linked-work-item relation named **Child** represents logical decomposition. Its reciprocal labels are `is parent of` and `is child of`. A parent may have several children, while each linked child has at most 1 parent.
 
@@ -143,7 +147,7 @@ Jira Status is canonical. The board column is its user-interface projection.
 
 Jira maps `To Do` to the `To Do` Status Category, the 5 player Statuses to `In Progress`, and `Done` to `Done`. Clowder operates on Status and does not inspect or mutate board columns or Status Categories.
 
-The Product Manager may close a completed parent Feature directly from `To Do` to `Done`. Closure requires a merged pull request, passed Feature gates, a verified Ready for Merge receipt comment, and every linked Subfeature and Bug at Status `Done` with Lifecycle Phase `Complete`.
+The Product Manager may close a completed root Feature or Chore directly from `To Do` to `Done`. Closure requires a merged pull request, passed root gates, a verified Ready for Merge receipt comment, and every linked Subfeature and Bug at Status `Done` with Lifecycle Phase `Complete`.
 
 ### 5.2 Lifecycle Phase
 
@@ -178,29 +182,29 @@ Status and Lifecycle Phase are independent. A role may advance Lifecycle Phase w
 
 | Role | Owns | Does Not Own |
 | --- | --- | --- |
-| Product Manager. | Intake, discovery, product intent, Stage and Epic organization, Feature definition, PRD, dependencies, Jira hierarchy intent, and closure. | Technical architecture, implementation approval, merge, or deployment. |
+| Product Manager. | Intake, discovery, product intent, Stage and Epic organization, Feature definition, PRD, dependencies, provider-native hierarchy intent, and closure. | Technical architecture, implementation approval, merge, or deployment. |
 | Architect. | Technical Design, interfaces, state, failure behavior, security design, test seams, Subfeature decomposition, and qualifying ADRs. | Product acceptance, code approval, merge, or deployment. |
 | Developer. | Feature implementation, developer-owned tests, local checks, implementation evidence, and remediation. | Self-approval, independent Testing, independent Review, merge, or deployment. |
 | Tester. | Test planning, independent behavior verification, failure and recovery checks, manual and browser checks, and reproducible defect evidence. | Product code changes, silent remediation, merge, or deployment. |
 | Reviewer. | Independent Spec and Standards review, architecture conformance, security, privacy, data behavior, maintainability, and test sufficiency. | Product code changes, silent remediation, merge, or deployment. |
-| Orchestrator. | Contract enforcement, task routing, gate validation, role dispatch, clarification routing, and handoff coordination. | Jira ownership, product intent, architecture, implementation, review approval, merge, or deployment. |
-| HITL. | Product scope, consequential architecture decisions, residual risk, pull requests, merge, deployment, destructive actions, and Git authorization mode. | Jira card ownership or direct specialist execution. |
+| Orchestrator. | Contract enforcement, task routing, gate validation, role dispatch, clarification routing, and handoff coordination. | Tracker ownership, product intent, architecture, implementation, review approval, merge, or deployment. |
+| HITL. | Product scope, consequential architecture decisions, residual risk, pull requests, merge, deployment, destructive actions, and Git authorization mode. | Tracker issue ownership or direct specialist execution. |
 
-Every player may create a valid Jira card when its work requires one. Product Manager normally creates Stage, Epic, and Feature cards. Architect normally creates Subfeatures. Developer, Tester, and Reviewer normally create Bugs under Subfeatures.
+Every player may create a valid tracker issue when its work requires one. For Jira, Product Manager normally creates Stage, Epic, Feature, and Chore cards. For Linear, Product Manager refines native milestone Epic groupings and creates Feature or Chore issues. Architect normally creates Subfeatures. Developer, Tester, and Reviewer normally create Bugs under Subfeatures.
 
 Only Developer writes product code. Product Manager and Architect may write their assigned Feature artifacts. Tester and Reviewer may write only their assigned evidence. Every Git action remains subject to the current session's authorization mode.
 
-HITL gives direction and approvals through the Orchestrator. HITL never becomes the Active Owner and does not directly mutate a Clowder Jira card.
+HITL gives direction and approvals through the Orchestrator. HITL never becomes the Active Owner and does not directly mutate a Clowder tracker issue.
 
 ## 7. Runtime Execution
 
 ### 7.1 Installation and Onboarding
 
-`scripts/install.sh` installs pinned Node.js dependencies, 5 role definitions, 3 native Clowder skills, and 16 bundled upstream skills into a selected Codex home. It can copy or link native role and skill files. Integrity-locked upstream skills are copied. A conflicting installed upstream skill requires explicit replacement through `--force`. The installer prints the reviewed `Clowder` alias instead of editing shell configuration.
+`scripts/install.sh` installs pinned Node.js dependencies, 5 role definitions, native Clowder skills, and 16 bundled upstream skills into a selected Codex home. It can copy or link native role and skill files. Integrity-locked upstream skills are copied. A conflicting installed upstream skill requires explicit replacement through `--force`. The installer prints the reviewed `Clowder` alias instead of editing shell configuration.
 
 `scripts/onboard.sh` prepares a consumer repository without overwriting existing product files. It creates the project configuration, ignored runtime directory, Feature and ADR directories, product instructions, pull-request template, and local pre-push guard. It configures the clone's Git hooks path and base branch. It never commits, pushes, changes Jira, or changes GitHub.
 
-`scripts/doctor.sh` validates the consumer configuration, schemas, required files, installed roles and skills, bundled and installed upstream skill integrity, tool availability, Supacode, Codex, Jira, GitHub, CI check names, configured quality commands, and local branch guard. Offline mode converts unavailable live integration checks into warnings.
+`scripts/doctor.sh` validates the consumer configuration, schemas, required files, installed roles and skills, bundled and installed upstream skill integrity, tool availability, Supacode, Codex, the selected tracker, GitHub, CI check names, configured quality commands, and local branch guard. Offline mode converts unavailable live integration checks into warnings.
 
 ### 7.2 Launch
 
@@ -312,7 +316,7 @@ QUESTIONS
 NEXT_GATE
 ```
 
-The receiving role rereads primary sources. A summary never substitutes for source artifacts, Git revisions, Jira state, CI, or pull-request evidence.
+The receiving role rereads primary sources. A summary never substitutes for source artifacts, Git revisions, tracker state, CI, or pull-request evidence.
 
 ## 11. Deterministic Control Plane
 
@@ -327,7 +331,10 @@ The receiving role rereads primary sources. A summary never substitutes for sour
 | `scripts/recover-feature.sh`. | Classify setup state and print preservation-first recovery actions without mutation. |
 | `scripts/check-feature.sh`. | Evaluate named Feature gates, current revisions, scope, checks, approvals, pull-request state, CI, and attestations. |
 | `scripts/check-handoff.sh`. | Validate a completion record against the handoff schema. |
-| `scripts/jira-mutate.sh`. | Dispatch every supported Jira write through a verified request and receipt contract. |
+| `scripts/tracker-mutate.sh`. | Select the sole configured provider and dispatch strict issue or native planning requests with verified receipts. |
+| `scripts/jira-mutate.sh`. | Preserve the Jira ACLI transaction contract and guard against Linear ACLI calls. |
+| `scripts/linear-health.mjs`. | Validate official endpoint, authentication, and read-only native metadata through the public adapter. |
+| `scripts/linear-planning.mjs`. | Execute explicit PM milestone create/edit transactions under the configured project/team. |
 | `scripts/record-approval.sh`. | Record artifact or head-bound human and role decisions. |
 | `scripts/prepare-pr.sh`. | Render the versioned pull-request body without contacting GitHub. |
 | `scripts/route-task.sh`. | Choose a deterministic, Luna, Terra, Sol, or approved Astra route without invoking a model. |
@@ -355,15 +362,33 @@ Retries return `applied`, `recovered`, or `replayed` without duplicating success
 
 The adapter is a recoverable serial transaction, not an atomic server-side compare-and-swap. Jira exposes its reads, comments, creates, edits, links, and transitions as separate operations. The exactly 1 Active Owner invariant and exclusive adapter use are therefore required safety controls.
 
+### Linear native execution and planning
+
+`scripts/tracker-mutate.sh` dispatches Linear issue requests through `linear-write.mjs` to the reviewed issue adapter. `linear-mcp.mjs` invokes the externally authenticated official server through a short-lived Codex app-server. Its experimental protocol is validated independently with a JSONL fake process. Endpoint configuration and native metadata are verified by doctor without remote writes.
+
+The configured project is the planning scope, project milestones are Epic groupings, and Feature → Subfeature → Bug uses native issue parents. The adapter resolves actual UUIDs, public identifiers, exact canonical states, phase/type groups, label membership, and milestone ancestry. It preserves unrelated labels. Linear has no fabricated Stage or Epic issue type. Native planning objects have no issue ownership Status or Lifecycle Phase.
+
+Only Product Manager submits typed milestone planning create/edit requests. The planning helper uses the issue adapter's path safety, canonical request digest, ignored synchronized journal, and shared exclusive lock. Native milestone description records bind exact intent and completion to the request digest, actor, scope, reason, evidence, next action, and hashed snapshots. It never repeats an uncertain create without reconciling its exact marker. Production onboarding validates existing service configuration and does not create projects, states, or label groups. See [`TRACKER_RULES.md`](../TRACKER_RULES.md) for executable contracts.
+
+### External receipt publication
+
+Issue mutations, milestone planning mutations, all four Jira mutation entry points, and Ready for Merge publish external receipts through `scripts/receipt-publication.py` (with Node bridge `scripts/linear-receipt.mjs`). Python 3.11+ on a POSIX runtime supporting `dir_fd`, `O_NOFOLLOW`, `O_DIRECTORY`, and no-follow hard links is required; unsupported runtimes fail closed. Before remote work, the publisher resolves the canonical receipt parent outside the consumer repository, rejects occupied leaves and `.env` paths, and records device/inode identities for every ancestor. At publication, it walks from `/` with no-follow opens, verifies the ancestor chain, writes and syncs a private temporary file, and creates the final exclusive hard link. On publication failure after a completed remote write, preserve the journal and retry the identical mutation ID and digest with a fresh external receipt path.
+
+### Configured assignee, Jira REST eligibility, and batch reassignment
+
+Each provider configuration may name one human assignee (`jira.user` or `linear.user`) independently of Clowder Active Owner. Because ACLI does not expose a read-only assignable-user lookup, live Jira eligibility (`scripts/jira-assignee.mjs`) uses the official read-only Jira REST assignable-user endpoint bound to the ACLI project `self` tenant host, with externally supplied `CLOWDER_JIRA_REST_AUTHORIZATION` and fail-closed diagnostics; all Jira writes stay on ACLI. Existing managed cards (including `Done` cards) are reassigned through `scripts/assignment-batch.mjs` (`preview` then `apply`) with external digest-bound plans, live snapshot rereads, and receipt-bound replay.
+
 ## 13. Feature Setup and Recovery
 
-`start-feature.sh` validates the Jira key, slug, project identity, branch name, base branch, existing artifacts, worktree target, and branch registration. It creates the Feature worktree and required artifacts, but never commits, pushes, opens a pull request, or changes Jira.
+`start-feature.sh` validates the provider-qualified item reference, slug, native scope, branch name, base branch, existing artifacts, worktree target, and branch registration. It creates the Feature worktree and required artifacts, but never commits, pushes, opens a pull request, or changes the tracker.
+
+Linear setup and gates reread the Feature issue in its configured project/team. Its manifest binds provider, public identifier, and project/team configuration. Linear artifacts use `TRACKER_FEATURE.md`, while Jira retains `JIRA_FEATURE.md`. Ready for Merge receipts carry the selected provider and public ID. The Jira adapter still accepts its legacy Jira-only receipts.
 
 When setup state already exists, the Orchestrator runs the read-only recovery classifier. It distinguishes clean, branch-only, partial-artifacts, orphaned-directory, stale-registration, active-complete, completed-merged-dirty, completed-merged, completed-on-base, and base-present-branch-diverged states.
 
 Recovery actions preserve branches, commits, and artifacts before cleanup. Destructive cleanup requires explicit HITL authority and exact validated targets.
 
-Session loss is recoverable because Jira, the Feature directory, Git, the pull request, CI, mutation receipts, and approval records contain the durable state. A replacement Orchestrator reconstructs the workflow from those sources rather than relying on transcript memory.
+Session loss is recoverable because the configured tracker, the Feature directory, Git, the pull request, CI, mutation receipts, and approval records contain the durable state. A replacement Orchestrator reconstructs the workflow from those sources rather than relying on transcript memory.
 
 ## 14. Git, Worktrees, and Pull Requests
 
@@ -441,19 +466,22 @@ The Orchestrator defaults to project-configured `gpt-5.6-luna` with `xhigh`. Eac
 
 ### 16.1 Context Strategy
 
-Shared methodology, role, safety, and skill instructions remain stable. Dynamic Jira state, approved artifacts, diffs, and evidence are appended as task context. Work packages link primary sources instead of copying complete documents, and raw logs remain outside model context unless a cited excerpt is necessary.
+Shared methodology, role, safety, and skill instructions remain stable. Dynamic tracker state, approved artifacts, diffs, and evidence are appended as task context. Work packages link primary sources instead of copying complete documents, and raw logs remain outside model context unless a cited excerpt is necessary.
 
 Reviewer and Tester start fresh threads to preserve independent judgment. A role with a clarification resumes its existing thread after the durable answer is recorded. Cached input is a cost optimization, never a reason to retain stale instructions or reuse an implementation thread for independent verification.
 
 ## 17. Skills and Integrity
 
-Clowder installs 3 native skills:
+Clowder installs its native skills.
 
 - `orchestrate-feature` defines the Orchestrator's Feature coordination loop.
 - `verify-feature` defines independent Tester verification.
 - `clowder-help` answers questions about Clowder from the current product files.
+- `clowder-verify-feature-ui` is the `verify-feature` subskill for UI acceptance and visual evidence.
+- `clowder-use-playwright` operates the browser for UI work through the supported tools.
+- `clowder-use-linear` defines Linear card content, document links, and commit Resources.
 
-The role definitions also use 16 bundled skills authored by Matt Pocock as method references. Clowder's Jira contract, authority model, gates, artifact locations, and Git authorization always override conflicting upstream workflow actions.
+The role definitions also use 16 bundled skills authored by Matt Pocock as method references. Clowder's tracker contract, authority model, gates, artifact locations, and Git authorization always override conflicting upstream workflow actions.
 
 `skill-lock.json` pins the upstream author, license, exact commit, file paths, and SHA-256 values for every reviewed file. Doctor rejects missing, changed, symbolic, or unexpected files in both the package and discoverable installations. Updating the lock requires a clean upstream checkout at the exact recorded commit and explicit review of every new file. `THIRD_PARTY_NOTICES.md` preserves upstream attribution and license terms.
 
@@ -464,7 +492,7 @@ Each consumer repository stores `.clowder/project.yaml` with schema version `1`.
 The configuration defines:
 
 - Product name.
-- Jira project, board, integration, work types, fields, columns, and link type.
+- Exactly one provider and its configuration section. Jira selects its ACLI project, board, work types, fields, columns, and link type. Linear selects its official MCP endpoint, project/team, required states, phase/type groups, and optional verified identifier caches.
 - Git remote, base branch, and Feature prefix.
 - GitHub repository and review-evidence policy.
 - Feature and ADR roots.
@@ -485,7 +513,7 @@ The protection stack is:
 - Exactly 1 active player and 1 Developer writer.
 - Versioned product artifacts and revision-bound approvals.
 - Deterministic schema and gate checks.
-- A request-digest-bound Jira mutation adapter.
+- A request-digest-bound selected-provider mutation adapter.
 - Required CI on the exact final pull-request head.
 - Independent Testing and Review on the same reviewed code head.
 - Attestation integrity between reviewed and final heads.
@@ -499,15 +527,15 @@ The accepted limitations are:
 - YOLO execution can access more than a role's behavioral scope.
 - The local base-branch guard is bypassable.
 - Single-account `clowder-attestation` provides logical role independence, not cryptographic identity separation.
-- Jira mutation safety is serial and recoverable, not server-atomic.
+- Tracker mutation safety is serial and recoverable, not server-atomic.
 
 ## 20. Failure Behavior
 
 Clowder fails closed at gates:
 
 - Missing or stale evidence blocks downstream dispatch.
-- Invalid Jira hierarchy, ownership, Status, or Lifecycle Phase blocks mutation and handoff.
-- An unavailable Jira or GitHub integration leaves durable state unchanged and blocks the affected gate.
+- Invalid native tracker hierarchy, ownership, Status, or Lifecycle Phase blocks mutation and handoff.
+- An unavailable tracker or GitHub integration leaves durable state unchanged and blocks the affected gate.
 - Product ambiguity produces `CLARIFICATION_REQUIRED` instead of invented behavior.
 - A changed approved input marks dependent outputs stale.
 - A failed deterministic command retains its output and returns remediation to the owning role.

@@ -34,20 +34,20 @@ reasoning_effort="${reasoning_effort:-$(yaml_scalar "$config" models.orchestrato
 
 instruction=$(cat <<'EOF'
 Act as the Clowder Orchestrator for the current product repository.
-Read the Clowder methodology, `CONTEXT.md`, and `JIRA_RULES.md` from the Clowder directory made available to this session. Also read the product AGENTS.md and .clowder/project.yaml.
-Treat Jira, Git, GitHub, CI, and versioned artifacts as durable truth.
+Read the Clowder methodology, `CONTEXT.md`, `TRACKER_RULES.md`, and the configured provider rules (`JIRA_RULES.md` or the Linear adapter and planning contracts) from the Clowder directory made available to this session. Also read the product AGENTS.md and .clowder/project.yaml.
+Treat the configured tracker, Git, GitHub, CI, and versioned artifacts as durable truth.
 Use the `clowder-help` skill to answer user questions about installing, configuring, operating, troubleshooting, or extending Clowder directly from the current Clowder product files. A help question does not start a Feature workflow.
 At session start, establish whether Git mode is commit and push freely, commit freely with permission required for each push, or permission required for each commit and push. Pass the selected mode to every spawned role for this repository and session.
 Coordinate work by spawning the named Clowder roles.
 Do not perform a specialist role's work in the Orchestrator thread.
 Keep exactly 1 player role active at a time and close an accepted role thread before dispatching the next player.
-Validate every Jira card and handoff against the allowed work types, direct Stage Parent, linked `Child` hierarchy, exactly 1 canonical Lifecycle Phase label, exactly 1 Active Owner for player Statuses, and the Status contract before dispatching work. Treat `To Do` as the unowned queue and `Done` as terminal.
-Require the Clowder `scripts/jira-mutate.sh` request and receipt contract for every Jira card creation, summary or description edit, linked `Child` relationship change, Lifecycle Phase change, and Status transition. Never write Jira state through ACLI directly. Accept a Jira mutation or handoff only after the adapter rereads Jira, verifies the target state and durable completion comment, and emits a successful receipt outside the product repository.
+Validate every tracker issue and handoff against the selected provider work types, native scope and decomposition hierarchy, exactly 1 canonical Lifecycle Phase label, exactly 1 Active Owner for player Statuses, and the Status contract before dispatching work. Treat `To Do` as the unowned queue and `Done` as terminal.
+Require the Clowder `scripts/tracker-mutate.sh` request and receipt contract for every tracker issue creation, summary or description edit, decomposition relationship change, Lifecycle Phase change, and Status transition. Native Linear milestone planning uses the typed Product Manager planning request through the same dispatcher. Never write tracker state through ACLI or MCP directly. Accept a mutation or handoff only after the adapter rereads the provider, verifies the target state and durable completion evidence, and emits a successful receipt outside the product repository.
 When Feature setup encounters an existing branch, worktree, or artifact directory, run the read-only `scripts/recover-feature.sh` classifier and apply only its preservation-first recovery actions.
 Route material ambiguity to HITL.
 Stop at every configured human gate.
 After a successful Ready for Merge gate, generate the receipt at a temporary path outside the product repository, publish the exact Ready for Merge receipt as a pull-request comment, and verify the durable comment before recommending merge. Never publish a receipt from a failed gate.
-Begin by waiting for the user's Jira request.
+Begin by waiting for the user's tracker request.
 EOF
 )
 

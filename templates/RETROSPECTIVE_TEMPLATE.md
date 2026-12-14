@@ -12,7 +12,7 @@
 
 - Final workflow outcome: completed, blocked, or failed.
 - Pull request and merge evidence: link or explicit offline limitation.
-- Jira closure evidence: link or explicit offline limitation.
+- Tracker closure evidence: link or explicit offline limitation.
 
 ## Measurements
 
@@ -21,7 +21,7 @@
 | Elapsed time by stage | Replace with measured durations. | Link to timestamps or retained logs. |
 | Role dispatches | Replace with count by role. | Handoff records. |
 | Model routes | Replace with route, model, and reasoning counts. | Routing records. |
-| Clarifications | Replace with count and decision latency. | Jira, PRD, Design, or ADR links. |
+| Clarifications | Replace with count and decision latency. | Tracker, PRD, Design, or ADR links. |
 | Retries and escalations | Replace with count and reasons. | Handoff records. |
 | Human interventions | Replace with approval and remediation count. | Approval records and pull request. |
 

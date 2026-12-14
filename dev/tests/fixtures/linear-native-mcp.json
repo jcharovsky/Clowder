@@ -1,0 +1,136 @@
+{
+  "get_project": {
+    "id": "P-TEAM-1",
+    "uuid": "00000000-0000-4000-8000-000000000002",
+    "name": "Scope",
+    "teams": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "name": "Team",
+        "key": "TEAM"
+      }
+    ]
+  },
+  "save_milestone": {
+    "id": "00000000-0000-4000-8000-000000000003",
+    "name": "Epic",
+    "progress": 0
+  },
+  "save_issue": {
+    "id": "TEAM-1",
+    "uuid": "00000000-0000-4000-8000-000000001001"
+  },
+  "get_issue": {
+    "id": "TEAM-1",
+    "uuid": "00000000-0000-4000-8000-000000001001",
+    "title": "Disposable protocol fixture",
+    "description": "Disposable protocol fixture.",
+    "status": "Todo",
+    "labels": [],
+    "teamId": "00000000-0000-4000-8000-000000000001",
+    "projectId": "00000000-0000-4000-8000-000000000002",
+    "parentId": null,
+    "projectMilestone": {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Epic"
+    }
+  },
+  "list_issue_labels": {
+    "labels": [
+      {
+        "id": "00000000-0000-4000-8000-000000000100",
+        "name": "Intake",
+        "parent": "Phases",
+        "parentGroupType": "singleSelect",
+        "archivedAt": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000010",
+        "name": "Phases",
+        "isGroup": true,
+        "groupType": "singleSelect",
+        "archivedAt": null
+      }
+    ],
+    "hasNextPage": false
+  },
+  "save_comment": {
+    "id": "00000000-0000-4000-8000-000000000800",
+    "body": "Disposable protocol fixture."
+  },
+  "list_comments": {
+    "comments": [
+      {
+        "id": "00000000-0000-4000-8000-000000000800",
+        "body": "Disposable protocol fixture.",
+        "parentId": null
+      }
+    ],
+    "hasNextPage": false
+  },
+  "get_issue_child": {
+    "id": "TEAM-2",
+    "uuid": "00000000-0000-4000-8000-000000001002",
+    "title": "Disposable protocol fixture",
+    "description": "Disposable protocol fixture.",
+    "status": "Todo",
+    "labels": [
+      "Intake",
+      "Clowder Subfeature"
+    ],
+    "teamId": "00000000-0000-4000-8000-000000000001",
+    "projectId": "00000000-0000-4000-8000-000000000002",
+    "parentId": "TEAM-1",
+    "projectMilestone": {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Epic"
+    }
+  },
+  "native_child_projection": {
+    "source": "Sanitized official read-only parent selector probe, 2026-11-16.",
+    "fields": [
+      "id",
+      "uuid",
+      "teamId",
+      "projectId",
+      "projectMilestone",
+      "parentId"
+    ],
+    "Feature": {
+      "issues": [
+        {
+          "id": "TEAM-2",
+          "uuid": "00000000-0000-4000-8000-000000001002",
+          "teamId": "00000000-0000-4000-8000-000000000001",
+          "projectId": "00000000-0000-4000-8000-000000000002",
+          "projectMilestone": {
+            "id": "00000000-0000-4000-8000-000000000003",
+            "name": "Epic"
+          },
+          "parentId": "TEAM-1"
+        }
+      ],
+      "hasNextPage": false
+    },
+    "Subfeature": {
+      "issues": [
+        {
+          "id": "TEAM-3",
+          "uuid": "00000000-0000-4000-8000-000000001003",
+          "teamId": "00000000-0000-4000-8000-000000000001",
+          "projectId": "00000000-0000-4000-8000-000000000002",
+          "projectMilestone": {
+            "id": "00000000-0000-4000-8000-000000000003",
+            "name": "Epic"
+          },
+          "parentId": "TEAM-2"
+        }
+      ],
+      "hasNextPage": false
+    },
+    "Bug": {
+      "issues": [],
+      "hasNextPage": false
+    }
+  }
+}

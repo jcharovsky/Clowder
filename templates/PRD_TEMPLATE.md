@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Jira Feature | JIRA-123 |
+| Tracker Feature | JIRA-123 |
 | HITL Decision Maker | Replace with HITL identity. |
 | Artifact Status | Draft. |
 | Revision | 1. |

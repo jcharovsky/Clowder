@@ -33,6 +33,8 @@ for markdown_file in "$ROOT"/*.md "$DEV_ROOT"/*.md "$ROOT"/templates/*.md "$ROOT
   [[ -s "$markdown_file" ]] || { printf 'empty Markdown file: %s\n' "$markdown_file" >&2; exit 1; }
 done
 
+python3 "$ROOT/scripts/receipt-publication.py" --check
+
 for command_name in node shellcheck bats; do
   command -v "$command_name" >/dev/null 2>&1 || { printf 'required validation command is unavailable: %s\n' "$command_name" >&2; exit 1; }
 done
@@ -45,6 +47,10 @@ actual_bats="$(bats --version | awk '{ print $2 }')"
 [[ "$actual_bats" == "$expected_bats" ]] || { printf 'Bats version mismatch: expected %s, found %s\n' "$expected_bats" "$actual_bats" >&2; exit 1; }
 
 shellcheck -x -P "$ROOT/scripts:$DEV_ROOT/scripts" "$ROOT"/scripts/*.sh "$ROOT"/scripts/clowder "$ROOT"/scripts/clowder-orchestrator "$DEV_ROOT"/scripts/*.sh
+for node_file in "$ROOT"/scripts/linear-*.mjs "$ROOT"/scripts/jira-assignee.mjs "$ROOT"/scripts/assignment-batch.mjs; do
+  node --check "$node_file"
+done
+node --test "$DEV_ROOT"/tests/linear-*.test.mjs "$DEV_ROOT"/tests/jira-assignee.test.mjs "$DEV_ROOT"/tests/assignment-batch*.test.mjs "$DEV_ROOT"/tests/chore-lifecycle.test.mjs
 bats "$DEV_ROOT"/tests/*.bats
 
 "$DEV_ROOT/tests/run.sh"

@@ -110,7 +110,8 @@
         "key": {"$ref": "jira-mutation-request.schema.json#/$defs/jira-key"},
         "work-type": {"$ref": "jira-mutation-request.schema.json#/$defs/work-type"},
         "stage-parent": {"$ref": "jira-mutation-request.schema.json#/$defs/nullable-jira-key"},
-        "linked-parent": {"$ref": "jira-mutation-request.schema.json#/$defs/nullable-jira-key"}
+        "linked-parent": {"$ref": "jira-mutation-request.schema.json#/$defs/nullable-jira-key"},
+        "assignee": {"type": "string", "pattern": "^[A-Za-z0-9:_-]{1,255}$"}
       }
     },
     "observed-state": {
@@ -143,7 +144,8 @@
         "status": {"const": "To Do"},
         "lifecycle-phase": {"$ref": "jira-mutation-request.schema.json#/$defs/lifecycle-phase"},
         "stage-parent": {"$ref": "jira-mutation-request.schema.json#/$defs/nullable-jira-key"},
-        "linked-parent": {"$ref": "jira-mutation-request.schema.json#/$defs/nullable-jira-key"}
+        "linked-parent": {"$ref": "jira-mutation-request.schema.json#/$defs/nullable-jira-key"},
+        "assignee": {"type": "string", "pattern": "^[A-Za-z0-9:_-]{1,255}$"}
       }
     },
     "relationship-state": {

@@ -65,6 +65,10 @@ if [[ "${1:-}" == jira && "${2:-}" == workitem && "${3:-}" == comment && "${4:-}
   jq --arg id "$next_id" --arg body "$body" '. + [{id: $id, body: $body}]' \
     "$CLOWDER_TEST_JIRA_COMMENTS" > "$CLOWDER_TEST_JIRA_COMMENTS.next"
   mv -- "$CLOWDER_TEST_JIRA_COMMENTS.next" "$CLOWDER_TEST_JIRA_COMMENTS"
+  if [[ "$body" == CLOWDER_JIRA_MUTATION_COMPLETION* && -n "${CLOWDER_TEST_RECEIPT_PARENT:-}" && ! -L "$CLOWDER_TEST_RECEIPT_PARENT" ]]; then
+    mv -- "$CLOWDER_TEST_RECEIPT_PARENT" "$CLOWDER_TEST_RECEIPT_PARENT-original"
+    ln -s -- "$CLOWDER_TEST_RECEIPT_INSIDE" "$CLOWDER_TEST_RECEIPT_PARENT"
+  fi
   jq -n --arg id "$next_id" --arg body "$body" '{id: $id, body: $body}'
   exit 0
 fi

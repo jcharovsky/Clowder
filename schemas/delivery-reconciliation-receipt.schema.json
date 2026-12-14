@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://clowder.local/schemas/delivery-reconciliation-receipt.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema-version",
+    "kind",
+    "result",
+    "delivery-id",
+    "feature",
+    "mode",
+    "included",
+    "deferred",
+    "reviewed-code-head",
+    "final-pull-request-head",
+    "pull-request",
+    "delivery-scope-digest",
+    "merge-receipt-sha256",
+    "receipt-comment",
+    "transitions",
+    "root",
+    "generated-at"
+  ],
+  "properties": {
+    "schema-version": {"const": 1},
+    "kind": {"const": "clowder-delivery-reconciliation-receipt"},
+    "result": {"const": "passed"},
+    "delivery-id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"},
+    "feature": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*-[0-9]+$"},
+    "mode": {"enum": ["complete", "partial"]},
+    "included": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*-[0-9]+$"}},
+    "deferred": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*-[0-9]+$"}},
+    "reviewed-code-head": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "final-pull-request-head": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "pull-request": {"type": "string", "pattern": "^https://github\\.com/[^/]+/[^/]+/pull/[0-9]+$"},
+    "delivery-scope-digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "merge-receipt-sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "receipt-comment": {"type": "string", "pattern": "^https://github\\.com/[^/]+/[^/]+/pull/[0-9]+#issuecomment-[0-9]+$"},
+    "transitions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "mutation-id", "mode", "status", "lifecycle-phase"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*-[0-9]+$"},
+          "mutation-id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"},
+          "mode": {"enum": ["applied", "recovered", "replayed", "verified-previous"]},
+          "status": {"const": "Done"},
+          "lifecycle-phase": {"const": "Complete"},
+          "receipt": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "root": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "status", "lifecycle-phase", "closed"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*-[0-9]+$"},
+        "status": {"type": "string", "minLength": 1},
+        "lifecycle-phase": {"type": "string", "minLength": 1},
+        "closed": {"type": "boolean"}
+      }
+    },
+    "generated-at": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"mode": {"const": "complete"}}},
+      "then": {"properties": {"deferred": {"type": "array", "maxItems": 0}}}
+    },
+    {
+      "if": {"properties": {"mode": {"const": "partial"}}},
+      "then": {"properties": {"deferred": {"type": "array", "minItems": 1}}}
+    }
+  ]
+}

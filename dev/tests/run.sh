@@ -13,6 +13,8 @@ assert_contains() {
 }
 
 jq -e '.properties.jira.required | (index("status-field") != null and index("lifecycle-phase-field") != null)' "$ROOT/schemas/project.schema.json" >/dev/null || { printf '%s\n' 'project schema omits required Jira state fields' >&2; exit 1; }
+jq -e '(.properties.tracker.properties.provider.enum == ["jira", "linear"]) and (.properties.linear.required | index("mcp-server") != null)' "$ROOT/schemas/project.schema.json" >/dev/null || { printf '%s\n' 'project schema omits provider-neutral Linear configuration' >&2; exit 1; }
+jq -e '.properties.feature.properties["tracker-id"].type == "string" and .properties.feature.properties["tracker-provider"].enum == ["jira", "linear"]' "$ROOT/schemas/feature.schema.json" >/dev/null || { printf '%s\n' 'Feature schema omits provider-neutral tracker identity' >&2; exit 1; }
 jq -e '.properties.github.properties["review-evidence"].enum == ["clowder-attestation", "github-approval"]' "$ROOT/schemas/project.schema.json" >/dev/null || { printf '%s\n' 'project schema omits the GitHub review-evidence policy' >&2; exit 1; }
 jq -e '.properties.feature.properties["lifecycle-phase"].enum | index("ready-for-merge") != null' "$ROOT/schemas/feature.schema.json" >/dev/null || { printf '%s\n' 'Feature schema omits the Lifecycle Phase enum' >&2; exit 1; }
 jq -e '.properties.approvals.properties.merge.required | index("attestation-revision") != null' "$ROOT/schemas/feature.schema.json" >/dev/null || { printf '%s\n' 'Feature schema omits the merge attestation revision' >&2; exit 1; }
@@ -46,7 +48,9 @@ fi
 jq -e '
   .properties.kind.const == "clowder-ready-for-merge-receipt" and
   .properties.result.const == "passed" and
-  (.required | sort) == (["schema-version", "kind", "result", "generated-at", "repository", "jira-feature", "pull-request", "review-evidence", "reviewed-code-head", "final-pull-request-head", "attestation-revision", "required-checks"] | sort)
+  .properties["tracker-provider"].enum == ["jira", "linear"] and
+  .anyOf[1].required == ["tracker-provider", "tracker-id"] and
+  (.required | sort) == (["schema-version", "kind", "result", "generated-at", "repository", "pull-request", "review-evidence", "reviewed-code-head", "final-pull-request-head", "attestation-revision", "required-checks"] | sort)
 ' "$ROOT/schemas/ready-for-merge-receipt.schema.json" >/dev/null || { printf '%s\n' 'Ready for Merge receipt schema does not define the public contract' >&2; exit 1; }
 
 repo="$fixture_root/repo"
@@ -65,7 +69,7 @@ second_config="$(shasum -a 256 "$repo/.clowder/project.yaml" | awk '{print $1}')
 board_columns="$(ruby -r yaml -r json -e 'data = YAML.safe_load(File.read(ARGV[0]), aliases: true); puts JSON.generate(data.dig("jira", "required-columns"))' "$repo/.clowder/project.yaml")"
 [[ "$board_columns" == '["To Do","Product Manager","Architect","Developer","Tester","Reviewer","Done"]' ]] || { printf '%s\n' 'Jira board columns are not configured' >&2; exit 1; }
 work_types="$(ruby -r yaml -r json -e 'data = YAML.safe_load(File.read(ARGV[0]), aliases: true); puts JSON.generate(data.dig("jira", "required-work-types"))' "$repo/.clowder/project.yaml")"
-[[ "$work_types" == '["Stage","Epic","Feature","Subfeature","Bug"]' ]] || { printf '%s\n' 'Jira work types are not configured' >&2; exit 1; }
+[[ "$work_types" == '["Stage","Epic","Feature","Subfeature","Bug","Chore"]' ]] || { printf '%s\n' 'Jira work types are not configured' >&2; exit 1; }
 [[ "$(source "$ROOT/scripts/lib.sh"; yaml_scalar "$repo/.clowder/project.yaml" jira.native-parent-field)" == 'parent' ]] || { printf '%s\n' 'Jira native Parent field is not configured' >&2; exit 1; }
 [[ "$(source "$ROOT/scripts/lib.sh"; yaml_scalar "$repo/.clowder/project.yaml" jira.child-link-type)" == 'Child' ]] || { printf '%s\n' 'Jira Child link type is not configured' >&2; exit 1; }
 [[ "$(source "$ROOT/scripts/lib.sh"; yaml_scalar "$repo/.clowder/project.yaml" github.review-evidence)" == 'clowder-attestation' ]] || { printf '%s\n' 'single-account review evidence is not configured' >&2; exit 1; }
@@ -141,7 +145,7 @@ mkdir -p "$live_repo"
 git -C "$live_repo" init -b main >/dev/null
 git -C "$live_repo" config user.name 'Clowder Test'
 git -C "$live_repo" config user.email 'clowder-test@example.invalid'
-"$ROOT/scripts/onboard.sh" --repo "$live_repo" --name 'Live Fixture' --jira-project LIVE >/dev/null
+"$ROOT/scripts/onboard.sh" --repo "$live_repo" --name 'Live Fixture' --jira-project LIVE --jira-user 'acct:fixture' >/dev/null
 ruby -r yaml -e '
   file = ARGV.fetch(0)
   data = YAML.safe_load(File.read(file), aliases: true)
@@ -192,13 +196,18 @@ printf '%s\n' \
   'if [[ -n "${CLOWDER_FORCE_STALE_FILE:-}" && "$file" == "$CLOWDER_FORCE_STALE_FILE" ]]; then printf "%064d  %s\\n" 0 "$file"; exit 0; fi' \
   'hash="$(jq -r --arg name "$skill_name" --arg file "$skill_file" '\''.skills[$name].files[$file]'\'' "${CLOWDER_SKILL_LOCK:?}")"' \
   'printf "%s  %s\\n" "$hash" "$file"' > "$probe_bin/shasum"
-chmod +x "$probe_bin/codex" "$probe_bin/supacode" "$probe_bin/acli" "$probe_bin/gh" "$probe_bin/shasum"
+real_node="$(command -v node)"
+printf '%s\n' \
+  '#!/usr/bin/env bash' \
+  'if [[ "${1:-}" == *"/scripts/jira-assignee.mjs" ]]; then printf "%s\\n" '\''{"ok":true,"status":"eligible","accountId":"acct:fixture","digest":"fixture"}'\''; exit 0; fi' \
+  'exec "'$real_node'" "$@"' > "$probe_bin/node"
+chmod +x "$probe_bin/codex" "$probe_bin/supacode" "$probe_bin/acli" "$probe_bin/gh" "$probe_bin/shasum" "$probe_bin/node"
 env PATH="$probe_bin:$PATH" CODEX_HOME="$install_home" CLOWDER_PROBE_LOG="$probe_log" CLOWDER_SKILL_LOCK="$ROOT/skill-lock.json" CLOWDER_UPSTREAM_SKILLS_ROOT="$upstream_skills_root" "$ROOT/scripts/doctor.sh" --repo "$live_repo" >/dev/null
 grep -Fq 'codex doctor --json' "$probe_log" || { printf '%s\n' 'doctor did not probe Codex health' >&2; exit 1; }
 grep -Fq 'acli jira project view --key LIVE --json' "$probe_log" || { printf '%s\n' 'doctor did not probe Jira project access' >&2; exit 1; }
 grep -Fq 'acli jira workitem search --jql project = LIVE AND' "$probe_log" || { printf '%s\n' 'doctor did not validate the Jira Lifecycle Phase label field' >&2; exit 1; }
 grep -Fq 'status in ("To Do", "Product Manager", "Architect", "Developer", "Tester", "Reviewer", "Done")' "$probe_log" || { printf '%s\n' 'doctor did not validate canonical Jira Status values' >&2; exit 1; }
-grep -Fq 'issuetype in ("Stage", "Epic", "Feature", "Subfeature", "Bug")' "$probe_log" || { printf '%s\n' 'doctor did not validate Jira work types' >&2; exit 1; }
+grep -Fq 'issuetype in ("Stage", "Epic", "Feature", "Subfeature", "Bug", "Chore")' "$probe_log" || { printf '%s\n' 'doctor did not validate Jira work types' >&2; exit 1; }
 grep -Fq 'labels is not EMPTY' "$probe_log" || { printf '%s\n' 'doctor did not use Jira labels for Lifecycle Phase' >&2; exit 1; }
 grep -Fq 'gh repo view owner/repository --json nameWithOwner' "$probe_log" || { printf '%s\n' 'doctor did not probe GitHub repository access' >&2; exit 1; }
 if grep -Fq 'gh api repos/owner/repository/branches/main/protection' "$probe_log"; then
@@ -215,17 +224,17 @@ assert_contains "$unreviewed_skill_output" 'reviewed upstream skill hash is stal
 rm -f -- "$unreviewed_skill_file"
 
 grep -Fq 'Do not apply the upstream triage labels or state machine' "$ROOT/.codex/agents/product-manager.toml" || { printf '%s\n' 'Product Manager lacks the Jira skill adaptation' >&2; exit 1; }
-grep -Fq 'request a completed parent Feature transition directly from `To Do` to `Done`' "$ROOT/.codex/agents/product-manager.toml" || { printf '%s\n' 'Product Manager lacks direct parent Feature closure authority' >&2; exit 1; }
+grep -Fq 'request a completed root Feature or Chore transition directly from `To Do` to `Done`' "$ROOT/.codex/agents/product-manager.toml" || { printf '%s\n' 'Product Manager lacks direct root Feature or Chore closure authority' >&2; exit 1; }
 grep -Fq 'verify the published Ready for Merge receipt' "$ROOT/.codex/agents/product-manager.toml" || { printf '%s\n' 'Product Manager closure does not verify the durable merge receipt' >&2; exit 1; }
 grep -Fq 'publish the exact Ready for Merge receipt as a pull-request comment' "$ROOT/scripts/clowder-orchestrator" || { printf '%s\n' 'Orchestrator does not persist the Ready for Merge receipt' >&2; exit 1; }
-grep -Fq 'Require the Clowder `scripts/jira-mutate.sh` request and receipt contract for every Jira card creation, summary or description edit, linked `Child` relationship change, Lifecycle Phase change, and Status transition' "$ROOT/scripts/clowder-orchestrator" || { printf '%s\n' 'Orchestrator does not require deterministic Jira state mutations' >&2; exit 1; }
+grep -Fq 'Require the Clowder `scripts/tracker-mutate.sh` request and receipt contract for every tracker issue creation, summary or description edit, decomposition relationship change, Lifecycle Phase change, and Status transition' "$ROOT/scripts/clowder-orchestrator" || { printf '%s\n' 'Orchestrator does not require deterministic Jira state mutations' >&2; exit 1; }
 grep -Fq 'Publish the exact receipt as a pull-request comment' "$ROOT/skills/orchestrate-feature/SKILL.md" || { printf '%s\n' 'Orchestration skill does not preserve the Ready for Merge receipt' >&2; exit 1; }
-grep -Fq 'Execute every Jira card creation, summary or description edit, linked `Child` relationship change, Lifecycle Phase change, and Status handoff through Clowder `scripts/jira-mutate.sh`' "$ROOT/skills/orchestrate-feature/SKILL.md" || { printf '%s\n' 'Orchestration skill does not require deterministic Jira state mutations' >&2; exit 1; }
+grep -Fq 'Execute every tracker card creation, summary or description edit, decomposition relationship change, Lifecycle Phase change, and Status handoff through Clowder `scripts/tracker-mutate.sh`' "$ROOT/skills/orchestrate-feature/SKILL.md" || { printf '%s\n' 'Orchestration skill does not require deterministic Jira state mutations' >&2; exit 1; }
 grep -Fq 'Apply the Git authorization mode supplied by the Orchestrator instead of the skill' "$ROOT/.codex/agents/developer.toml" || { printf '%s\n' 'Developer lacks the session Git authorization adaptation' >&2; exit 1; }
 grep -Fq 'At session start, establish whether Git mode is commit and push freely' "$ROOT/scripts/clowder-orchestrator" || { printf '%s\n' 'Orchestrator does not establish the session Git authorization mode' >&2; exit 1; }
 grep -Fq 'do not spawn its parallel Standards and Spec subagents' "$ROOT/.codex/agents/reviewer.toml" || { printf '%s\n' 'Reviewer lacks the sequential review adaptation' >&2; exit 1; }
 for role_file in "$ROOT"/.codex/agents/*.toml; do
-  grep -Fq 'scripts/jira-mutate.sh' "$role_file" || { printf 'role does not require deterministic Jira state mutations: %s\n' "$role_file" >&2; exit 1; }
+  grep -Fq 'scripts/tracker-mutate.sh' "$role_file" || { printf 'role does not require deterministic Jira state mutations: %s\n' "$role_file" >&2; exit 1; }
 done
 
 dry_run="$("$ROOT/scripts/start-feature.sh" --repo "$repo" --dry-run FIX-1 safe-feature)"
@@ -250,6 +259,7 @@ ruby -r yaml -e '
   file = ARGV.fetch(0)
   data = YAML.safe_load(File.read(file), aliases: true)
   data["feature"]["jira-key"] = "FIX-1"
+  data["feature"]["tracker-id"] = "FIX-1"
   data["feature"]["slug"] = "safe-feature"
   data["feature"]["name"] = "FIX-1-safe-feature"
   data["feature"]["branch"] = "main"
@@ -270,7 +280,7 @@ invalid_feature_schema_output="$("$ROOT/scripts/check-feature.sh" --repo "$repo"
 assert_contains "$invalid_feature_schema_output" '$.schema-version: expected constant 1'
 update_yaml_values "$feature_dir/feature.yaml" schema-version 1
 pr_output="$("$ROOT/scripts/prepare-pr.sh" --repo "$repo" --feature "$feature_dir" --output -)"
-assert_contains "$pr_output" 'Jira Feature: FIX-1'
+assert_contains "$pr_output" 'Tracker Feature: FIX-1'
 printf '%s\n' '# Reviewed pull-request body' > "$feature_dir/PULL_REQUEST.md"
 preserved_pr_output="$("$ROOT/scripts/prepare-pr.sh" --repo "$repo" --feature "$feature_dir" --output -)"
 assert_contains "$preserved_pr_output" '# Reviewed pull-request body'

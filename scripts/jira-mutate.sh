@@ -41,18 +41,21 @@ done
 repo_path="$(resolve_repo "$repo_path")"
 config="$(repo_config "$repo_path")"
 
+tracker_provider="$(tracker_provider "$config")"
+if [[ "$tracker_provider" == linear ]]; then
+  if [[ "$json" == true ]]; then
+    exec "$SCRIPT_DIR/linear-mutate.sh" --repo "$repo_path" --request "$request_file" --receipt "$receipt_file" --json
+  fi
+  exec "$SCRIPT_DIR/linear-mutate.sh" --repo "$repo_path" --request "$request_file" --receipt "$receipt_file"
+fi
+
 [[ -f "$request_file" && ! -L "$request_file" ]] || mutation_die "request must be a regular, non-symbolic file: $request_file"
 validate_json "$request_file" || mutation_die "request is not valid JSON: $request_file"
 if path_is_within "$request_file" "$repo_path"; then
   mutation_die 'request path must be outside the product repository'
 fi
 
-receipt_parent="$(dirname -- "$receipt_file")"
-[[ -d "$receipt_parent" ]] || mutation_die "receipt parent directory does not exist: $receipt_parent"
-[[ ! -e "$receipt_file" && ! -L "$receipt_file" ]] || mutation_die "receipt path already exists: $receipt_file"
-if path_is_within "$receipt_file" "$repo_path"; then
-  mutation_die 'receipt path must be outside the product repository'
-fi
+receipt_binding="$(python3 "$SCRIPT_DIR/receipt-publication.py" prepare "$repo_path" "$receipt_file")" || mutation_die 'receipt path is unsafe or unavailable'
 
 require_command jq
 require_command acli
@@ -116,7 +119,7 @@ to_phase="$(jq -r '.["lifecycle-phase"].to' "$request_file")"
 
 valid_jira_key "$card_key" || mutation_die "invalid Jira card key: $card_key"
 [[ "${card_key%%-*}" == "$jira_project" ]] || mutation_die 'Jira card belongs to a different configured project'
-[[ "$work_type" =~ ^(Stage|Epic|Feature|Subfeature|Bug)$ ]] || mutation_die "invalid Jira work type: $work_type"
+[[ "$work_type" =~ ^(Stage|Epic|Feature|Subfeature|Bug|Chore)$ ]] || mutation_die "invalid Jira work type: $work_type"
 [[ "$from_status" =~ ^(To\ Do|Product\ Manager|Architect|Developer|Tester|Reviewer)$ ]] || mutation_die "invalid source Status: $from_status"
 [[ "$to_status" =~ ^(To\ Do|Product\ Manager|Architect|Developer|Tester|Reviewer|Done)$ ]] || mutation_die "invalid target Status: $to_status"
 [[ -z "$from_phase" ]] || valid_lifecycle_phase "$from_phase" || mutation_die "invalid source Lifecycle Phase: $from_phase"
@@ -144,7 +147,7 @@ case "$work_type" in
     valid_jira_key "$stage_parent" || mutation_die 'an Epic requires a valid native Stage Parent'
     [[ -z "$linked_parent" ]] || mutation_die 'an Epic cannot have a linked Child parent in the request'
     ;;
-  Feature|Subfeature|Bug)
+  Feature|Chore|Subfeature|Bug)
     valid_jira_key "$stage_parent" || mutation_die "$work_type requires a valid native Stage Parent"
     valid_jira_key "$linked_parent" || mutation_die "$work_type requires a valid linked Child parent"
     ;;
@@ -152,7 +155,7 @@ esac
 
 if [[ "$from_status" == 'To Do' ]]; then
   if [[ "$to_status" == Done ]]; then
-    [[ "$actor" == 'Product Manager' && "$work_type" == Feature ]] || mutation_die 'only the Product Manager may close a To Do Feature directly to Done'
+    [[ "$actor" == 'Product Manager' && "$work_type" =~ ^(Feature|Chore)$ ]] || mutation_die 'only the Product Manager may close a To Do root work item directly to Done'
   else
     [[ "$actor" == Orchestrator ]] || mutation_die 'only the Orchestrator may dispatch a To Do card to a player'
   fi
@@ -162,7 +165,7 @@ fi
 
 request_digest="$(jq -cS . "$request_file" | sha256_stream)"
 
-tmp_dir="$(mktemp -d "$receipt_parent/.clowder-jira-mutate.XXXXXX")"
+tmp_dir="$(mktemp -d "/tmp/clowder-jira-mutate.XXXXXX")"
 cleanup() {
   rm -rf -- "$tmp_dir"
 }
@@ -233,14 +236,14 @@ validate_card_structure() {
     Stage|Epic)
       [[ "$linked_count" == 0 ]] || mutation_die "$work_type has an unexpected linked Child parent"
       ;;
-    Feature|Subfeature|Bug)
+    Feature|Chore|Subfeature|Bug)
       [[ "$linked_count" == 1 ]] || mutation_die "$work_type must have exactly 1 linked Child parent, found $linked_count"
       actual_linked_parent="$(jq -r --arg link_type "$jira_link_type" '.fields.issuelinks[] | select(.type.name == $link_type and .outwardIssue != null) | .outwardIssue["key"]' "$card_file")"
       actual_linked_type="$(jq -r --arg link_type "$jira_link_type" '.fields.issuelinks[] | select(.type.name == $link_type and .outwardIssue != null) | .outwardIssue.fields.issuetype.name // empty' "$card_file")"
       [[ "$actual_linked_parent" == "$linked_parent" ]] || mutation_die "linked Child parent differs from request: expected $linked_parent, found ${actual_linked_parent:-missing}"
       case "$work_type" in
-        Feature) [[ "$actual_linked_type" == Epic ]] || mutation_die "Feature linked parent must be an Epic, found ${actual_linked_type:-missing}" ;;
-        Subfeature) [[ "$actual_linked_type" == Feature ]] || mutation_die "Subfeature linked parent must be a Feature, found ${actual_linked_type:-missing}" ;;
+        Feature|Chore) [[ "$actual_linked_type" == Epic ]] || mutation_die "$work_type linked parent must be an Epic, found ${actual_linked_type:-missing}" ;;
+        Subfeature) [[ "$actual_linked_type" =~ ^(Feature|Chore)$ ]] || mutation_die "Subfeature linked parent must be a Feature or Chore, found ${actual_linked_type:-missing}" ;;
         Bug) [[ "$actual_linked_type" == Subfeature ]] || mutation_die "Bug linked parent must be a Subfeature, found ${actual_linked_type:-missing}" ;;
       esac
       ;;
@@ -288,7 +291,10 @@ validate_feature_closure() {
     | @tsv
   ' "$feature_file" > "$subfeatures_file"
 
-  [[ -s "$subfeatures_file" ]] || mutation_die 'cannot close Feature without at least 1 linked Subfeature'
+  if [[ ! -s "$subfeatures_file" ]]; then
+    [[ "$work_type" == Chore ]] && return 0
+    mutation_die 'cannot close Feature without at least 1 linked Subfeature'
+  fi
   duplicate_key="$(cut -f1 "$subfeatures_file" | sort | uniq -d | sed -n '1p')"
   [[ -z "$duplicate_key" ]] || mutation_die "Feature has a duplicate linked child: $duplicate_key"
 
@@ -575,7 +581,7 @@ jq -n \
     "durable-records": {intent: "jira-comment", completion: "jira-comment"}
   }' > "$receipt_tmp"
 
-if ! ln "$receipt_tmp" "$receipt_file"; then
+if ! python3 "$SCRIPT_DIR/receipt-publication.py" publish-binding "$receipt_binding" "$receipt_tmp"; then
   mutation_die "receipt path was created concurrently: $receipt_file"
 fi
 

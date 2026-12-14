@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://clowder.local/schemas/assignment-plan.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema-version", "kind", "provider", "consumer-scope", "source-config-digest", "target-assignee", "target-assignee-digest", "generated-at", "batch-id", "entries", "plan-digest"],
+  "properties": {
+    "schema-version": {"const": 1},
+    "kind": {"const": "clowder-assignment-plan"},
+    "provider": {"enum": ["jira", "linear"]},
+    "consumer-scope": {},
+    "source-config-digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "target-assignee": {"type": "string", "minLength": 1},
+    "target-assignee-digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "generated-at": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"},
+    "batch-id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"},
+    "plan-digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["card-id", "classification", "reason", "expected-snapshot", "expected-snapshot-digest", "provenance"],
+        "properties": {
+          "card-id": {"type": "string", "minLength": 1},
+          "classification": {"enum": ["already-matched", "change", "unresolved"]},
+          "reason": {"type": ["string", "null"]},
+          "expected-snapshot": {"$ref": "#/$defs/snapshot"},
+          "expected-snapshot-digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+          "provenance": {"type": "object"}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "provider", "scope", "work-type", "status", "lifecycle-phase", "parent", "linked-parent", "assignee", "content-digest", "relationship-digest", "provenance-digest", "archived", "locked"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "provider": {"type": ["string", "null"]},
+        "scope": {},
+        "work-type": {"type": ["string", "null"]},
+        "status": {"type": ["string", "null"]},
+        "lifecycle-phase": {"type": ["string", "null"]},
+        "parent": {"type": ["string", "null"]},
+        "linked-parent": {"type": ["string", "null"]},
+        "assignee": {"type": ["string", "null"]},
+        "content-digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "relationship-digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "provenance-digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "archived": {"type": "boolean"},
+        "locked": {"type": "boolean"}
+      }
+    }
+  }
+}

@@ -1,0 +1,26 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import {createInterface} from 'node:readline';
+import {fakeTool} from './linear-service.mjs';
+const file=process.env.CLOWDER_LINEAR_FIXTURE;
+if(!file||file.split('/').some(p=>p==='.env'||p.startsWith('.env.')))process.exit(2);
+const load=()=>JSON.parse(fs.readFileSync(file,'utf8'));
+const argv=process.argv.slice(2);
+if(argv[0]==='mcp'&&argv[1]==='get'){
+ const s=load();process.stdout.write(JSON.stringify({name:'linear',enabled:true,transport:{type:'streamable_http',url:s.endpoint??'https://mcp.linear.app/mcp'}})+'\n');
+}else if(argv[0]==='doctor')process.stdout.write('{"overallStatus":"ok"}\n');
+else if(argv[0]==='app-server'){
+ const input=createInterface({input:process.stdin});
+ for await(const line of input){
+  const r=JSON.parse(line);if(!r.id)continue;let result;
+  if(r.method==='initialize'){
+   if(load().failure==='protocol'){process.stdout.write(JSON.stringify({id:r.id,error:{code:-32601,message:'unsupported'}})+'\n');continue;}
+   result={};
+  }else if(r.method==='thread/start')result={thread:{id:'fixture-thread'}};
+  else if(r.method==='mcpServer/tool/call'){
+   const s=load();try{result=await fakeTool(s)({tool:r.params.tool,arguments:r.params.arguments});}catch{result={isError:true,content:[{type:'text',text:'private upstream failure'}]};}
+   fs.writeFileSync(file,JSON.stringify(s));
+  }else process.exit(3);
+  process.stdout.write(JSON.stringify({id:r.id,result})+'\n');
+ }
+}else process.exit(4);

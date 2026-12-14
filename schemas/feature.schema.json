@@ -2,7 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://clowder.local/schemas/feature.schema.json",
   "type": "object",
-  "required": ["schema-version", "feature", "artifacts", "approvals"],
+  "required": [
+    "schema-version",
+    "feature",
+    "artifacts",
+    "approvals"
+  ],
   "properties": {
     "schema-version": {
       "const": 1
@@ -10,7 +15,8 @@
     "feature": {
       "type": "object",
       "required": [
-        "jira-key",
+        "tracker-provider",
+        "tracker-id",
         "slug",
         "name",
         "lifecycle-phase",
@@ -23,6 +29,16 @@
         "head-revision"
       ],
       "properties": {
+        "tracker-provider": {
+          "enum": [
+            "jira",
+            "linear"
+          ]
+        },
+        "tracker-id": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9]*-[0-9]+$"
+        },
         "jira-key": {
           "type": "string",
           "pattern": "^[A-Z][A-Z0-9]+-[0-9]+$"
@@ -34,6 +50,13 @@
         "name": {
           "type": "string",
           "minLength": 1
+        },
+        "work-type": {
+          "enum": [
+            "Feature",
+            "Chore"
+          ],
+          "default": "Feature"
         },
         "lifecycle-phase": {
           "enum": [
@@ -58,7 +81,11 @@
           ]
         },
         "risk": {
-          "enum": ["R1", "R2", "R3"]
+          "enum": [
+            "R1",
+            "R2",
+            "R3"
+          ]
         },
         "source-requests": {
           "type": "array",
@@ -84,12 +111,64 @@
         "head-revision": {
           "type": "string",
           "minLength": 1
+        },
+        "delivery-scope": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tracker-scope": {
+          "type": "object",
+          "required": [
+            "project",
+            "team"
+          ],
+          "properties": {
+            "project": {
+              "type": "string",
+              "minLength": 1
+            },
+            "team": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "tracker-provider": {
+                "const": "linear"
+              }
+            },
+            "required": [
+              "tracker-provider"
+            ]
+          },
+          "then": {
+            "required": [
+              "tracker-scope"
+            ],
+            "properties": {
+              "tracker-scope": {
+                "type": "object"
+              },
+              "jira-key": false
+            }
+          }
+        }
+      ]
     },
     "artifacts": {
       "type": "object",
-      "required": ["prd", "technical-design", "test-plan", "adrs"],
+      "required": [
+        "prd",
+        "technical-design",
+        "test-plan",
+        "adrs"
+      ],
       "properties": {
         "prd": {
           "const": "PRD.md"
@@ -112,7 +191,14 @@
     },
     "approvals": {
       "type": "object",
-      "required": ["prd", "architecture", "residual-risk", "testing", "review", "merge"],
+      "required": [
+        "prd",
+        "architecture",
+        "residual-risk",
+        "testing",
+        "review",
+        "merge"
+      ],
       "properties": {
         "prd": {
           "$ref": "#/$defs/revision-approval"
@@ -131,7 +217,12 @@
         },
         "merge": {
           "type": "object",
-          "required": ["status", "head", "approved-by", "attestation-revision"],
+          "required": [
+            "status",
+            "head",
+            "approved-by",
+            "attestation-revision"
+          ],
           "properties": {
             "status": {
               "$ref": "#/$defs/decision-status"
@@ -144,6 +235,17 @@
             },
             "attestation-revision": {
               "type": "string"
+            },
+            "scope-digest": {
+              "oneOf": [
+                {
+                  "const": ""
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              ]
             }
           }
         }
@@ -152,11 +254,19 @@
   },
   "$defs": {
     "decision-status": {
-      "enum": ["pending", "approved", "rejected"]
+      "enum": [
+        "pending",
+        "approved",
+        "rejected"
+      ]
     },
     "revision-approval": {
       "type": "object",
-      "required": ["status", "revision", "approved-by"],
+      "required": [
+        "status",
+        "revision",
+        "approved-by"
+      ],
       "properties": {
         "status": {
           "$ref": "#/$defs/decision-status"
@@ -171,10 +281,19 @@
     },
     "residual-risk-approval": {
       "type": "object",
-      "required": ["status", "revision", "approved-by"],
+      "required": [
+        "status",
+        "revision",
+        "approved-by"
+      ],
       "properties": {
         "status": {
-          "enum": ["not-required", "pending", "approved", "rejected"]
+          "enum": [
+            "not-required",
+            "pending",
+            "approved",
+            "rejected"
+          ]
         },
         "revision": {
           "type": "string"
@@ -186,7 +305,11 @@
     },
     "head-approval": {
       "type": "object",
-      "required": ["status", "head", "approved-by"],
+      "required": [
+        "status",
+        "head",
+        "approved-by"
+      ],
       "properties": {
         "status": {
           "$ref": "#/$defs/decision-status"

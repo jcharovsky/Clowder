@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://clowder.local/schemas/delivery-scope.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema-version",
+    "kind",
+    "mode",
+    "feature",
+    "included",
+    "deferred",
+    "reviewed-code-head",
+    "pull-request",
+    "delivery-id",
+    "native-descendants",
+    "evidence",
+    "approval"
+  ],
+  "properties": {
+    "schema-version": {"const": 1},
+    "kind": {"const": "clowder-delivery-scope"},
+    "mode": {"enum": ["complete", "partial"]},
+    "feature": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*-[0-9]+$"},
+    "included": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*-[0-9]+$"}},
+    "deferred": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*-[0-9]+$"}},
+    "reviewed-code-head": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "final-pull-request-head": {"oneOf": [{"type": "null"}, {"type": "string", "pattern": "^[0-9a-f]{40}$"}]},
+    "pull-request": {"type": "string", "pattern": "^https://github\\.com/[^/]+/[^/]+/pull/[0-9]+$"},
+    "delivery-id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"},
+    "native-descendants": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "parent", "work-type"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*-[0-9]+$"},
+          "parent": {"oneOf": [{"type": "null"}, {"type": "string", "pattern": "^[A-Z][A-Z0-9]*-[0-9]+$"}]},
+          "work-type": {"enum": ["Subfeature", "Bug"]}
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "implemented", "tested", "ci"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*-[0-9]+$"},
+          "implemented": {"const": true},
+          "tested": {"const": true},
+          "reviewer": {"type": "object", "additionalProperties": false, "required": ["status", "head"], "properties": {"status": {"const": "approved"}, "head": {"type": "string", "pattern": "^[0-9a-f]{40}$"}}},
+          "previously-verified": {"type": "object", "additionalProperties": false, "required": ["head", "receipt", "receipt-sha256", "receipt-comment"], "properties": {"head": {"type": "string", "pattern": "^[0-9a-f]{40}$"}, "receipt": {"type": "string", "minLength": 1}, "receipt-sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}, "receipt-comment": {"type": "string", "pattern": "^https://github\\.com/[^/]+/[^/]+/pull/[0-9]+#issuecomment-[0-9]+$"}}},
+          "ci": {"type": "object", "additionalProperties": false, "required": ["status", "head"], "properties": {"status": {"const": "passed"}, "head": {"type": "string", "pattern": "^[0-9a-f]{40}$"}}}
+        },
+        "oneOf": [
+          {"required": ["reviewer"], "properties": {"reviewer": {}}},
+          {"required": ["previously-verified"], "properties": {"previously-verified": {}}}
+        ]
+      }
+    },
+    "approval": {
+      "oneOf": [
+        {"type": "null"},
+        {"type": "object", "additionalProperties": false, "required": ["decision", "approved-by", "approved-at", "reason", "impact", "reviewed-code-head", "included", "deferred", "pull-request"], "properties": {
+          "decision": {"const": "approved"},
+          "approved-by": {"type": "string", "minLength": 1},
+          "approved-at": {"type": "string", "minLength": 1},
+          "reason": {"type": "string", "minLength": 1},
+          "impact": {"type": "string", "minLength": 1},
+          "reviewed-code-head": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+          "included": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+          "deferred": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+          "pull-request": {"type": "string", "pattern": "^https://github\\.com/[^/]+/[^/]+/pull/[0-9]+$"}
+        }}
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"mode": {"const": "complete"}}},
+      "then": {"properties": {"deferred": {"type": "array", "maxItems": 0}}}
+    },
+    {
+      "if": {"properties": {"mode": {"const": "partial"}}},
+      "then": {"properties": {"deferred": {"type": "array", "minItems": 1}}}
+    }
+  ]
+}

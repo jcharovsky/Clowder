@@ -39,15 +39,14 @@ config="$(repo_config "$repo_path")"
 validate_json "$request_file" || entity_die "request is not valid JSON: $request_file"
 path_is_within "$request_file" "$repo_path" && entity_die 'request path must be outside the product repository'
 
-receipt_parent="$(dirname -- "$receipt_file")"
-[[ -d "$receipt_parent" ]] || entity_die "receipt parent directory does not exist: $receipt_parent"
-[[ ! -e "$receipt_file" && ! -L "$receipt_file" ]] || entity_die "receipt path already exists: $receipt_file"
-path_is_within "$receipt_file" "$repo_path" && entity_die 'receipt path must be outside the product repository'
+receipt_binding="$(python3 "$SCRIPT_DIR/receipt-publication.py" prepare "$repo_path" "$receipt_file")" || entity_die 'receipt path is unsafe or unavailable'
 
 require_command jq
 require_command acli
+require_command node
 jira_integration="$(yaml_scalar "$config" jira.integration 2>/dev/null || true)"
 jira_project="$(yaml_scalar "$config" jira.project-key 2>/dev/null || true)"
+jira_user="$(yaml_scalar "$config" jira.user 2>/dev/null || true)"
 jira_link_type="$(yaml_scalar "$config" jira.child-link-type 2>/dev/null || true)"
 jira_lifecycle_field="$(yaml_scalar "$config" jira.lifecycle-phase-field 2>/dev/null || true)"
 github_repository="$(yaml_scalar "$config" github.repository 2>/dev/null || true)"
@@ -93,7 +92,7 @@ reason="$(jq -r '.create.reason' "$request_file")"
 next_action="$(jq -r '.create["next-action"]' "$request_file")"
 [[ "$description" != *CLOWDER_JIRA_CREATION* && "$description" != *CLOWDER_JIRA_MUTATION_* ]] || entity_die 'description contains a reserved Clowder mutation marker'
 
-[[ "$work_type" =~ ^(Stage|Epic|Feature|Subfeature|Bug)$ ]] || entity_die "invalid Jira work type: $work_type"
+[[ "$work_type" =~ ^(Stage|Epic|Feature|Subfeature|Bug|Chore)$ ]] || entity_die "invalid Jira work type: $work_type"
 valid_lifecycle_phase "$phase" || entity_die "invalid Lifecycle Phase: $phase"
 phase_label="$(lifecycle_phase_label "$phase")"
 
@@ -105,7 +104,7 @@ case "$work_type" in
     valid_jira_key "$stage_parent" || entity_die 'an Epic requires a valid native Stage Parent'
     [[ -z "$linked_parent" ]] || entity_die 'an Epic cannot have a linked Child parent'
     ;;
-  Feature|Subfeature|Bug)
+  Feature|Chore|Subfeature|Bug)
     valid_jira_key "$stage_parent" || entity_die "$work_type requires a valid native Stage Parent"
     valid_jira_key "$linked_parent" || entity_die "$work_type requires a valid linked Child parent"
     ;;
@@ -122,7 +121,7 @@ creation_marker="CLOWDER_JIRA_CREATION v1 id=$mutation_id sha256=$request_digest
 intent_marker="CLOWDER_JIRA_MUTATION_INTENT v1 id=$mutation_id sha256=$request_digest"
 completion_marker="CLOWDER_JIRA_MUTATION_COMPLETION v1 id=$mutation_id sha256=$request_digest"
 
-tmp_dir="$(mktemp -d "$receipt_parent/.clowder-jira-entity.XXXXXX")"
+tmp_dir="$(mktemp -d "/tmp/clowder-jira-entity.XXXXXX")"
 cleanup() {
   rm -rf -- "$tmp_dir"
 }
@@ -131,7 +130,7 @@ trap cleanup EXIT
 read_card() {
   local card_id=$1
   local target=$2
-  if ! acli jira workitem view "$card_id" --fields 'key,summary,description,status,labels,issuetype,parent,issuelinks' --json > "$target"; then
+  if ! acli jira workitem view "$card_id" --fields 'key,summary,description,status,labels,issuetype,parent,issuelinks,assignee' --json > "$target"; then
     entity_die "failed to read Jira card: $card_id"
   fi
   validate_json "$target" || entity_die "Jira returned invalid JSON for card: $card_id"
@@ -190,12 +189,11 @@ if [[ -n "$linked_parent" ]]; then
   read_card "$linked_parent" "$linked_parent_file"
   actual_parent_type="$(jq -r '.fields.issuetype.name // empty' "$linked_parent_file")"
   case "$work_type" in
-    Feature) expected_parent_type=Epic ;;
-    Subfeature) expected_parent_type=Feature ;;
-    Bug) expected_parent_type=Subfeature ;;
-    *) expected_parent_type='' ;;
+    Feature|Chore) [[ "$actual_parent_type" == Epic ]] || entity_die "$work_type linked parent must be an Epic, found ${actual_parent_type:-missing}" ;;
+    Subfeature) [[ "$actual_parent_type" =~ ^(Feature|Chore)$ ]] || entity_die "Subfeature linked parent must be a Feature or Chore, found ${actual_parent_type:-missing}" ;;
+    Bug) [[ "$actual_parent_type" == Subfeature ]] || entity_die "Bug linked parent must be a Subfeature, found ${actual_parent_type:-missing}" ;;
+    *) [[ -z "$actual_parent_type" ]] || entity_die "$work_type linked parent is invalid: ${actual_parent_type:-missing}" ;;
   esac
-  [[ "$actual_parent_type" == "$expected_parent_type" ]] || entity_die "$work_type linked parent must be a $expected_parent_type, found ${actual_parent_type:-missing}"
   actual_parent_stage="$(jq -r '.fields.parent["key"] // empty' "$linked_parent_file")"
   [[ "$actual_parent_stage" == "$stage_parent" ]] || entity_die "linked parent belongs to a different Stage: ${actual_parent_stage:-missing}"
 fi
@@ -291,6 +289,15 @@ if [[ -z "$created_card" ]]; then
     entity_die 'a prior creation attempt is unresolved and Jira does not yet expose the card. Retry after Jira indexing or reconcile the attempt manually'
   fi
 
+  if [[ -z "$jira_user" ]]; then
+    entity_die 'jira.user is required for new managed Jira card creation; historical reads and recovery remain available without it'
+  fi
+
+  eligibility_json="$(node "$SCRIPT_DIR/jira-assignee.mjs" --repo "$repo_path" 2>/dev/null || true)"
+  eligibility_status="$(jq -r '.status // empty' <<<"$eligibility_json" 2>/dev/null || true)"
+  eligibility_diagnostic="$(jq -r '.diagnostic // "eligibility could not be verified"' <<<"$eligibility_json" 2>/dev/null || true)"
+  [[ "$eligibility_status" == eligible ]] || entity_die "configured Jira user is not eligible: $eligibility_diagnostic"
+
   attempt_tmp="$tmp_dir/attempt.json"
   jq -n --arg mutation_id "$mutation_id" --arg request_digest "$request_digest" \
     '{"schema-version": 1, kind: "clowder-jira-creation-attempt", "mutation-id": $mutation_id, "request-sha256": $request_digest}' > "$attempt_tmp"
@@ -303,6 +310,7 @@ if [[ -z "$created_card" ]]; then
   } > "$description_file"
 
   create_args=(jira workitem create --project "$jira_project" --type "$work_type" --summary "$summary" --description-file "$description_file" --label "$phase_label")
+  [[ -z "$jira_user" ]] || create_args+=(--assignee "$jira_user")
   [[ -z "$stage_parent" ]] || create_args+=(--parent "$stage_parent")
   create_args+=(--json)
   if ! acli "${create_args[@]}" > "$tmp_dir/create-result.json"; then
@@ -333,7 +341,7 @@ fi
 validate_created_card() {
   local card_file=$1
   local require_link=$2
-  local actual_type actual_status actual_stage actual_summary actual_description actual_phase
+  local actual_type actual_status actual_stage actual_summary actual_description actual_phase actual_assignee
   local parent_count actual_linked_parent invalid_direction_count
 
   actual_type="$(jq -r '.fields.issuetype.name // empty' "$card_file")"
@@ -342,11 +350,15 @@ validate_created_card() {
   actual_summary="$(jq -r '.fields.summary // empty' "$card_file")"
   actual_description="$(plain_description "$card_file")"
   actual_phase="$(card_phase "$card_file")"
+  actual_assignee="$(jq -r '.fields.assignee.accountId // .fields.assignee.id // empty' "$card_file")"
 
   [[ "$actual_type" == "$work_type" ]] || entity_die "created Jira work type differs from request: expected $work_type, found ${actual_type:-missing}"
   [[ "$actual_status" == "$status" ]] || entity_die "created Jira Status differs from request: expected $status, found ${actual_status:-missing}"
   [[ "$actual_phase" == "$phase" ]] || entity_die "created Jira Lifecycle Phase differs from request: expected $phase, found ${actual_phase:-missing}"
   [[ "$actual_summary" == "$summary" ]] || entity_die 'created Jira summary differs from request'
+  if [[ -n "$jira_user" ]]; then
+    [[ "$actual_assignee" == "$jira_user" ]] || entity_die "created Jira assignee differs from configured user: ${actual_assignee:-missing}"
+  fi
   printf '%s\n' "$actual_description" | grep -Fqx "$creation_marker" || entity_die 'created Jira description is missing its exact recovery marker'
   [[ "$actual_description" == "$description"$'\n\n'* ]] || entity_die 'created Jira description differs from request'
 
@@ -405,6 +417,7 @@ if ((intent_count == 0)); then
     printf 'Linked Child Parent: %s\n' "${linked_parent:-none}"
     printf 'Initial Status: %s\n' "$status"
     printf 'Initial Lifecycle Phase: %s\n' "$phase"
+    printf 'Configured Assignee: %s\n' "${jira_user:-none}"
     printf 'Reason: %s\n' "$reason"
     jq -r '.create.evidence[] | "Evidence: " + .' "$request_file"
     printf 'Next Action: %s\n' "$next_action"
@@ -438,6 +451,7 @@ if ((completion_count == 0)); then
     printf 'Verified Linked Child Parent: %s\n' "${linked_parent:-none}"
     printf 'Verified Status: %s\n' "$status"
     printf 'Verified Lifecycle Phase: %s\n' "$phase"
+    printf 'Verified Assignee: %s\n' "${jira_user:-none}"
     printf 'Next Action: %s\n' "$next_action"
   } > "$completion_body"
   post_comment "$created_card" "$completion_body" "$tmp_dir/completion-result.json"
@@ -459,6 +473,7 @@ jq -n \
   --arg request_digest "$request_digest" \
   --arg mode "$mode" \
   --arg actor "$actor" \
+  --arg assignee "$jira_user" \
   --argjson card "$card_json" \
   --argjson change "$(jq -c '.create' "$request_file")" \
   '{
@@ -483,11 +498,11 @@ jq -n \
       "lifecycle-phase": $change["lifecycle-phase"],
       "stage-parent": $card["stage-parent"],
       "linked-parent": $card["linked-parent"]
-    },
+    } + (if $assignee == "" then {} else {assignee: $assignee} end),
     "durable-records": {intent: "jira-comment", completion: "jira-comment", recovery: "jira-description"}
   }' > "$receipt_tmp"
 
-ln "$receipt_tmp" "$receipt_file" || entity_die "receipt path was created concurrently: $receipt_file"
+python3 "$SCRIPT_DIR/receipt-publication.py" publish-binding "$receipt_binding" "$receipt_tmp" || entity_die "receipt path was created concurrently: $receipt_file"
 
 if [[ "$json" == true ]]; then
   jq -n --arg receipt "$receipt_file" --arg mode "$mode" --arg card "$created_card" '{ok: true, receipt: $receipt, mode: $mode, card: $card}'

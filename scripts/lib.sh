@@ -123,6 +123,10 @@ skill_tree_matches_lock() {
   done < <(jq -r --arg name "$skill_name" '.skills[$name].files | keys[]' "$lock_file")
 }
 
+clowder_native_skills() {
+  printf '%s\n' clowder-help orchestrate-feature verify-feature verify-feature-ui use-playwright use-linear
+}
+
 clowder_skill_install_name() {
   local skill_name=$1
   case "$skill_name" in
@@ -168,9 +172,11 @@ approval_revision() {
 
 merge_attestation_revision() {
   local feature_dir=$1
+  local scope_relative=${2:-}
   local relative_path
   {
-    for relative_path in PULL_REQUEST.md evidence/reviewer.md evidence/tester.md; do
+    for relative_path in PULL_REQUEST.md evidence/reviewer.md evidence/tester.md DELIVERY_SCOPE.json; do
+      [[ "$relative_path" == DELIVERY_SCOPE.json && ! -f "$feature_dir/$relative_path" ]] && continue
       [[ -f "$feature_dir/$relative_path" ]] || die "missing merge attestation file: $relative_path"
       printf 'path:%s\nbytes:%s\n' "$relative_path" "$(wc -c < "$feature_dir/$relative_path" | tr -d '[:space:]')"
       cat "$feature_dir/$relative_path"
@@ -193,8 +199,9 @@ merge_attestation_revision() {
       approvals = (data["approvals"] || {}).dup
       approvals.delete("merge")
       data["approvals"] = approvals
+      data["feature"]["delivery-scope"] = ARGV[1] unless ARGV[1].nil? || ARGV[1].empty?
       print JSON.generate(canonical(data))
-    ' "$feature_dir/feature.yaml"
+    ' "$feature_dir/feature.yaml" "$scope_relative"
     printf '\n'
   } | sha256_stream
 }
@@ -204,6 +211,7 @@ is_feature_attestation_path() {
   local candidate=$2
   [[ "$candidate" == "$feature_relative/feature.yaml" \
     || "$candidate" == "$feature_relative/PULL_REQUEST.md" \
+    || "$candidate" == "$feature_relative/DELIVERY_SCOPE.json" \
     || "$candidate" == "$feature_relative/evidence/reviewer.md" \
     || "$candidate" == "$feature_relative/evidence/tester.md" ]]
 }
@@ -231,6 +239,29 @@ non_attestation_changes_since() {
 
 valid_jira_key() {
   [[ "$1" =~ ^[A-Z][A-Z0-9]+-[0-9]+$ ]]
+}
+
+valid_tracker_id() {
+  [[ "$1" =~ ^[A-Z][A-Z0-9]*-[0-9]+$ ]]
+}
+
+# Validate identity and native scope through the public adapter read boundary.
+linear_feature_identity() {
+  local repo=$1 reference=$2 expected_type=${3:-} value
+  value="$(node "$(clowder_root)/scripts/linear-adapter.mjs" --repo "$repo" --read "$reference")" || return 1
+  jq -e --arg reference "$reference" --arg expected "$expected_type" '.identifier == $reference and (.["work-type"] == "Feature" or .["work-type"] == "Chore") and .parent == null and ($expected == "" or .["work-type"] == $expected)' <<<"$value" >/dev/null || {
+    printf '%s\n' 'clowder: Linear reference must identify the requested top-level Feature or Chore in the configured project/team/milestone' >&2
+    return 1
+  }
+}
+
+tracker_provider() {
+  ruby -r yaml -e '
+    data = YAML.safe_load(File.read(ARGV[0]), aliases: true)
+    provider = data.dig("tracker", "provider")
+    abort "clowder: select exactly one tracker provider and its provider section" unless ["jira", "linear"].include?(provider) && data[provider].is_a?(Hash) && !data.key?(provider == "jira" ? "linear" : "jira")
+    puts provider
+  ' "$1"
 }
 
 valid_lifecycle_phase() {

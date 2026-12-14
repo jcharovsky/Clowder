@@ -11,10 +11,11 @@ gate="feature-created"
 json=false
 run_configured=false
 receipt_path=""
+delivery_scope_path=""
 
 usage() {
   cat <<'EOF'
-Usage: check-feature.sh [--repo PATH] [--feature PATH|JIRA-123-slug] [--gate NAME] [--json] [--run-configured] [--receipt PATH]
+Usage: check-feature.sh [--repo PATH] [--feature PATH|JIRA-123-slug] [--gate NAME] [--json] [--run-configured] [--receipt PATH] [--delivery-scope PATH]
 
 Gates: feature-created, ready-for-development, ready-for-review, ready-for-merge.
 EOF
@@ -28,6 +29,7 @@ while (($# > 0)); do
     --json) json=true; shift ;;
     --run-configured) run_configured=true; shift ;;
     --receipt) receipt_path=${2:?missing value for --receipt}; shift 2 ;;
+    --delivery-scope) delivery_scope_path=${2:?missing value for --delivery-scope}; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; die "unknown argument: $1" ;;
   esac
@@ -38,7 +40,14 @@ config="$(repo_config "$repo_path")"
 feature_root="$(yaml_scalar "$config" documents.feature-root)"
 adr_root="$(yaml_scalar "$config" documents.adr-root)"
 prefix="$(yaml_scalar "$config" git.feature-prefix)"
-configured_jira_project="$(yaml_scalar "$config" jira.project-key)"
+tracker_provider="$(tracker_provider "$config")"
+configured_jira_project="$(yaml_scalar "$config" jira.project-key 2>/dev/null || true)"
+configured_linear_project="$(yaml_scalar "$config" linear.project 2>/dev/null || true)"
+configured_linear_user="$(yaml_scalar "$config" linear.user 2>/dev/null || true)"
+managed_linear=false
+if [[ "$tracker_provider" == linear && "$configured_linear_user" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ && "$configured_linear_user" != 00000000-0000-0000-0000-000000000000 ]]; then
+  managed_linear=true
+fi
 current_branch="$(git -C "$repo_path" branch --show-current)"
 [[ -n "$current_branch" ]] || die "the current worktree is detached; a Feature branch is required"
 
@@ -60,6 +69,22 @@ warnings=()
 add_error() { errors+=("$*"); }
 add_warning() { warnings+=("$*"); }
 
+manifest_delivery_scope=""
+if [[ -f "$manifest" ]]; then
+  manifest_delivery_scope="$(yaml_scalar "$manifest" feature.delivery-scope 2>/dev/null || true)"
+fi
+if [[ -n "$delivery_scope_path" && "$gate" != "ready-for-merge" ]]; then
+  add_error "delivery scope is only checked at ready-for-merge"
+fi
+if [[ "$gate" == "ready-for-merge" ]]; then
+  if [[ -n "$delivery_scope_path" && -n "$manifest_delivery_scope" && "$delivery_scope_path" != "$manifest_delivery_scope" && "$delivery_scope_path" != "$feature_dir/$manifest_delivery_scope" ]]; then
+    add_error "delivery scope argument does not match the manifest"
+  fi
+  if [[ -z "$delivery_scope_path" && -n "$manifest_delivery_scope" ]]; then
+    delivery_scope_path="$feature_dir/$manifest_delivery_scope"
+  fi
+fi
+
 if [[ ! -f "$manifest" ]]; then
   add_error "missing Feature manifest: $manifest"
 else
@@ -74,6 +99,10 @@ fi
 
 if [[ -f "$manifest" ]]; then
   schema_version="$(yaml_scalar "$manifest" schema-version 2>/dev/null || true)"
+  manifest_provider="$(yaml_scalar "$manifest" feature.tracker-provider 2>/dev/null || true)"
+  tracker_id="$(yaml_scalar "$manifest" feature.tracker-id 2>/dev/null || true)"
+  work_type="$(yaml_scalar "$manifest" feature.work-type 2>/dev/null || true)"
+  [[ -n "$work_type" ]] || work_type=Feature
   jira_key="$(yaml_scalar "$manifest" feature.jira-key 2>/dev/null || true)"
   slug="$(yaml_scalar "$manifest" feature.slug 2>/dev/null || true)"
   feature_name="$(yaml_scalar "$manifest" feature.name 2>/dev/null || true)"
@@ -84,12 +113,23 @@ if [[ -f "$manifest" ]]; then
   base_revision="$(yaml_scalar "$manifest" feature.base-revision 2>/dev/null || true)"
   manifest_head="$(yaml_scalar "$manifest" feature.head-revision 2>/dev/null || true)"
   [[ "$schema_version" == "1" ]] || add_error "Feature schema: $.schema-version: expected constant 1"
-  [[ -n "$jira_key" ]] || add_error "manifest lacks feature.jira-key"
-  [[ -z "$jira_key" ]] || valid_jira_key "$jira_key" || add_error "Feature schema: $.feature.jira-key is invalid"
-  [[ -z "$jira_key" || "${jira_key%%-*}" == "$configured_jira_project" ]] || add_error "manifest Jira key does not belong to configured project"
+  [[ "$manifest_provider" == "$tracker_provider" ]] || add_error "manifest tracker provider does not match project provider"
+  [[ -n "$tracker_id" ]] || add_error "manifest lacks feature.tracker-id"
+  [[ -z "$tracker_id" ]] || valid_tracker_id "$tracker_id" || add_error "Feature schema: $.feature.tracker-id is invalid"
+  if [[ "$manifest_provider" == jira ]]; then
+    [[ -z "$jira_key" || "$jira_key" == "$tracker_id" ]] || add_error "legacy Jira key does not match tracker ID"
+    [[ -z "$tracker_id" || "${tracker_id%%-*}" == "$configured_jira_project" ]] || add_error "manifest Jira key does not belong to configured project"
+  elif [[ "$manifest_provider" == linear ]]; then
+    [[ "$(yaml_scalar "$manifest" feature.tracker-scope.project 2>/dev/null || true)" == "$configured_linear_project" ]] || add_error "manifest Linear project binding does not match configuration"
+    [[ "$(yaml_scalar "$manifest" feature.tracker-scope.team 2>/dev/null || true)" == "$(yaml_scalar "$config" linear.team)" ]] || add_error "manifest Linear team binding does not match configuration"
+    if ! linear_feature_identity "$repo_path" "$tracker_id" "$work_type"; then add_error "Linear $work_type identity or scope validation failed"; fi
+  else
+    add_error "unsupported tracker provider: $manifest_provider"
+  fi
   [[ -n "$slug" ]] || add_error "manifest lacks feature.slug"
   [[ -z "$slug" ]] || valid_slug "$slug" || add_error "Feature schema: $.feature.slug is invalid"
   [[ -n "$feature_name" ]] || add_error "manifest lacks feature.name"
+  [[ "$work_type" =~ ^(Feature|Chore)$ ]] || add_error "Feature schema: $.feature.work-type: expected Feature or Chore"
   [[ "$lifecycle_phase" =~ ^(intake|discovery|feature-definition|prd|design|test-planning|ready-for-development|orchestration|development|developer-verification|testing|review|remediation|ready-for-merge|production|complete|needs-information|rejected)$ ]] || add_error "Feature schema: $.feature.lifecycle-phase is invalid"
   [[ "$risk" =~ ^R[123]$ ]] || add_error "Feature schema: $.feature.risk: expected one of R1, R2, R3"
   [[ "$manifest_branch" == "$current_branch" ]] || add_error "manifest branch does not match current branch"
@@ -109,10 +149,10 @@ if [[ -f "$manifest" ]]; then
   fi
 fi
 
-if [[ -n "${jira_key:-}" && -n "${slug:-}" ]]; then
-  expected_branch="$prefix/$jira_key-$slug"
+if [[ -n "${tracker_id:-}" && -n "${slug:-}" ]]; then
+  expected_branch="$prefix/$tracker_id-$slug"
   [[ "$current_branch" == "$expected_branch" ]] || add_error "branch mapping is invalid, expected $expected_branch"
-  [[ "$(basename -- "$feature_dir")" == "$jira_key-$slug" ]] || add_error "Feature directory name does not match Jira key and slug"
+  [[ "$(basename -- "$feature_dir")" == "$tracker_id-$slug" ]] || add_error "Feature directory name does not match tracker ID and slug"
 fi
 
 for artifact in PRD.md TECHNICAL_DESIGN.md TEST_PLAN.md evidence/developer.md evidence/reviewer.md evidence/tester.md; do
@@ -120,7 +160,7 @@ for artifact in PRD.md TECHNICAL_DESIGN.md TEST_PLAN.md evidence/developer.md ev
 done
 
 if [[ -f "$manifest" ]]; then
-  for path in feature.jira-key feature.slug feature.lifecycle-phase feature.branch feature.worktree artifacts.prd artifacts.technical-design artifacts.test-plan; do
+  for path in feature.tracker-provider feature.tracker-id feature.slug feature.lifecycle-phase feature.branch feature.worktree artifacts.prd artifacts.technical-design artifacts.test-plan; do
     yaml_scalar "$manifest" "$path" >/dev/null 2>&1 || add_error "missing manifest field: $path"
   done
   [[ "$(yaml_scalar "$manifest" artifacts.prd 2>/dev/null || true)" == "PRD.md" ]] || add_error "Feature schema: $.artifacts.prd must equal PRD.md"
@@ -215,6 +255,22 @@ if [[ "$gate" == "ready-for-review" || "$gate" == "ready-for-merge" ]]; then
 fi
 
 if [[ "$gate" == "ready-for-merge" ]]; then
+  if [[ "$tracker_provider" == linear ]]; then
+    if [[ "$managed_linear" != true ]]; then
+      add_error "Linear ready-for-merge requires migration: set linear.user to an active human member"
+    fi
+    if [[ -z "$delivery_scope_path" ]]; then
+      add_error "Linear ready-for-merge requires a versioned DeliveryScope"
+    elif [[ "$manifest_delivery_scope" != DELIVERY_SCOPE.json ]]; then
+      add_error "Linear DeliveryScope must be bound as feature.delivery-scope: DELIVERY_SCOPE.json"
+    fi
+  fi
+  if [[ -n "$delivery_scope_path" ]]; then
+    delivery_scope_output=""
+    if ! delivery_scope_output="$("$SCRIPT_DIR/check-delivery.sh" --repo "$repo_path" --feature "$feature_dir" --scope "$delivery_scope_path" 2>&1)"; then
+      add_error "delivery scope validation failed: $delivery_scope_output"
+    fi
+  fi
   if [[ ! -f "$feature_dir/PULL_REQUEST.md" ]]; then
     add_error "missing Feature artifact: PULL_REQUEST.md"
   elif contains_placeholder "$feature_dir/PULL_REQUEST.md"; then
@@ -308,22 +364,13 @@ case "$gate" in
   *) add_error "unknown gate: $gate" ;;
 esac
 
-receipt_parent=""
+receipt_binding=""
 if [[ -n "$receipt_path" && "$gate" != "ready-for-merge" ]]; then
   add_error "Ready for Merge receipts require --gate ready-for-merge"
 elif [[ -n "$receipt_path" ]]; then
-  receipt_parent="$(dirname -- "$receipt_path")"
-  receipt_name="$(basename -- "$receipt_path")"
-  if [[ ! -d "$receipt_parent" ]]; then
-    add_error "receipt parent directory does not exist: $receipt_parent"
-  elif [[ -e "$receipt_path" || -L "$receipt_path" ]]; then
-    add_error "receipt path already exists: $receipt_path"
-  else
-    receipt_parent="$(cd -- "$receipt_parent" && pwd -P)"
-    receipt_path="$receipt_parent/$receipt_name"
-    case "$receipt_path" in
-      "$repo_path"|"$repo_path"/*) add_error "receipt path must be outside the product repository" ;;
-    esac
+  if ! receipt_binding="$(python3 "$(clowder_root)/scripts/receipt-publication.py" prepare "$repo_path" "$receipt_path" 2>&1)"; then
+    add_error "$receipt_binding"
+    receipt_binding=""
   fi
 fi
 
@@ -351,17 +398,26 @@ if [[ -n "$receipt_path" && ${#errors[@]} -eq 0 ]]; then
       checks = Array(data.dig("quality", "required-checks")).map { |name| {"name" => name, "result" => "passed"} }
       puts JSON.generate(checks)
     ' "$config")"
-    receipt_tmp="$(mktemp "$receipt_parent/.clowder-ready-for-merge.XXXXXX")"
+    delivery_scope_digest=""
+    delivery_scope_binding="null"
+    if [[ -n "$delivery_scope_path" ]]; then
+      delivery_scope_digest="$(sha256_file "$delivery_scope_path")"
+      delivery_scope_binding="$(jq --arg final_head "$current_head" '{mode,feature,included,deferred,"reviewed-code-head","final-pull-request-head":$final_head,"pull-request","delivery-id"}' "$delivery_scope_path")"
+    fi
+    receipt_tmp="$(mktemp "/tmp/clowder-ready-for-merge.XXXXXX")"
     trap 'rm -f -- "$receipt_tmp"' EXIT
     jq -n \
       --arg generated_at "$generated_at" \
       --arg repository "$github_repository" \
-      --arg jira_feature "$jira_key" \
+      --arg tracker_provider "$tracker_provider" \
+      --arg tracker_id "$tracker_id" \
       --arg pull_request "$pull_request" \
       --arg review_evidence "$github_review_evidence" \
       --arg reviewed_head "$reviewed_head" \
       --arg final_head "$current_head" \
       --arg attestation_revision "$recorded_attestation_revision" \
+      --arg delivery_scope_digest "$delivery_scope_digest" \
+      --argjson delivery_scope "$delivery_scope_binding" \
       --argjson required_checks "$required_checks_json" \
       '{
         "schema-version": 1,
@@ -369,17 +425,24 @@ if [[ -n "$receipt_path" && ${#errors[@]} -eq 0 ]]; then
         result: "passed",
         "generated-at": $generated_at,
         repository: $repository,
-        "jira-feature": $jira_feature,
+        "tracker-provider": $tracker_provider,
+        "tracker-id": $tracker_id,
         "pull-request": $pull_request,
         "review-evidence": $review_evidence,
         "reviewed-code-head": $reviewed_head,
         "final-pull-request-head": $final_head,
         "attestation-revision": $attestation_revision,
         "required-checks": $required_checks
-      }' > "$receipt_tmp"
-    mv -- "$receipt_tmp" "$receipt_path"
+      } + (if $delivery_scope == null then {} else {"delivery-scope": $delivery_scope, "delivery-scope-digest": $delivery_scope_digest} end) + (if $tracker_provider == "jira" then {"jira-feature": $tracker_id} else {} end)' > "$receipt_tmp"
+    if ! node "$(clowder_root)/scripts/validate-schema.mjs" "$(clowder_root)/schemas/ready-for-merge-receipt.schema.json" "$receipt_tmp" >/dev/null; then
+      add_error "Ready for Merge receipt schema validation failed"
+    elif ! python3 "$(clowder_root)/scripts/receipt-publication.py" publish-binding "$receipt_binding" "$receipt_tmp"; then
+      add_error "Ready for Merge receipt path became unavailable"
+    else
+      receipt_written="$receipt_path"
+    fi
+    rm -f -- "$receipt_tmp"
     trap - EXIT
-    receipt_written="$receipt_path"
   fi
 fi
 

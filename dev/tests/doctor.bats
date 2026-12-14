@@ -30,3 +30,22 @@ teardown() {
   [[ "$output" == *'project schema: $.git.remote'* ]]
   [[ "$output" == *'must NOT have fewer than 1 characters'* ]]
 }
+
+@test "doctor and installer reject unsupported receipt publication runtimes" {
+  mkdir -p "$FIXTURE_ROOT/bin"
+  actual_python="$(command -v python3)"
+  cat > "$FIXTURE_ROOT/bin/python3" <<EOF
+#!/usr/bin/env bash
+if [[ "\${2:-}" == --check ]]; then
+  exit 1
+fi
+exec "$actual_python" "\$@"
+EOF
+  chmod +x "$FIXTURE_ROOT/bin/python3"
+  run env PATH="$FIXTURE_ROOT/bin:$PATH" "$ROOT/scripts/doctor.sh" --repo "$REPO" --offline --json
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'receipt publication requires Python 3.11+'* ]]
+  run env PATH="$FIXTURE_ROOT/bin:$PATH" "$ROOT/scripts/install.sh" --codex-home "$FIXTURE_ROOT/codex"
+  [ "$status" -ne 0 ]
+  [ ! -e "$FIXTURE_ROOT/codex" ]
+}

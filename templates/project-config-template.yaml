@@ -1,6 +1,8 @@
 schema-version: 1
 project:
   name: replace-with-product-name
+tracker:
+  provider: jira
 jira:
   project-key: ABC
   integration: offline
@@ -19,6 +21,7 @@ jira:
   - Feature
   - Subfeature
   - Bug
+  - Chore
   native-parent-field: parent
   child-link-type: Child
   status-field: status
