@@ -145,6 +145,12 @@ test('reparenting a native subtree rejects cycles before save_issue',async t=>{
  await assert.rejects(change(f,'relationship',sub.item.id,{parent:nested.item.id}),/cyclic|excessive|native reparent would create a cycle/);
  assert.equal(writes(),3);
 });
+test('reparenting a native subtree rejects the resulting depth before save_issue',async t=>{
+ const f=await setup(t),source=await create(f,'Feature',{},'depth-source-root'),sub=await create(f,'Subfeature',{parent:source.item.id},'depth-source-sub'),nested=await create(f,'Subfeature',{parent:sub.item.id},'depth-source-nested'),target=await create(f,'Feature',{},'depth-target-root'),targetSub=await create(f,'Subfeature',{parent:target.item.id},'depth-target-sub');
+ const writes=()=>f.calls.filter(([tool])=>tool==='save_issue').length;
+ await assert.rejects(change(f,'relationship',sub.item.id,{parent:targetSub.item.id}),/max-depth|cyclic|excessive/);
+ assert.equal(writes(),5);assert.equal((await f.adapter.readItem(sub.item.id)).parent,source.item.id);
+});
 test('unauthorized and stale requests fail before external mutation',async t=>{
  const f=await setup(t);const feature=await create(f);const before=snapshot(await f.adapter.readItem(feature.item.id));
  const writes=()=>f.calls.filter(([tool])=>tool.startsWith('save')).length;const n=writes();

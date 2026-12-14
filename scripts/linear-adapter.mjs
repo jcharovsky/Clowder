@@ -476,13 +476,24 @@ export class LinearAdapter {
     const current={id:item.id,identifier:item.identifier,team:item.team,project:item.project,milestone:item.milestone,parent:item.parent};
     check(equal(current,child),'native descendant identity or relationship changed after enumeration');return item;
   }
-  async validateSubtree(parent,seen) {
+  async hierarchyDepth(item) {
+    let current=item,depth=1;const seen=new Set([item.id]);
+    while(current.parent) {
+      check(!seen.has(current.parent),'native reparent would create a cycle');
+      current=await this.readItem(current.parent,{ancestors:[...seen],depth:depth+1});
+      check(!seen.has(current.id),'native reparent would create a cycle');seen.add(current.id);depth++;
+    }
+    return depth;
+  }
+  async validateSubtree(parent,seen,baseDepth=0,depth=1) {
+    check(baseDepth+depth<=this.hierarchyMaxDepth(),'native reparent would exceed hierarchy max-depth');
     const children=await this.closureChildren(parent,seen);
-    for(const child of children)await this.validateSubtree(await this.closureItem(child),seen);
+    for(const child of children)await this.validateSubtree(await this.closureItem(child),seen,baseDepth,depth+1);
   }
   async validateReparent(reference,targetParent) {
     const item=await this.readItem(reference),seen=new Set([item.id]);
-    await this.validateSubtree(item,seen);
+    const parentDepth=targetParent?await this.hierarchyDepth(await this.readItem(targetParent)):0;
+    await this.validateSubtree(item,seen,parentDepth);
     check(!seen.has(targetParent),'native reparent would create a cycle');
   }
   async validateClosure(item,r) {
