@@ -2,8 +2,9 @@
 
 | Campo | Valor |
 | --- | --- |
-| STATUS | Bloqueado. La implementación no está lista para aprobarse. |
-| Head revisado | `98d01784d3ca7a75616455b4a01051e76b0bc093`. |
+| STATUS | Bloqueado. R1 y R2 fueron corregidos, pero la vía multi-entrega tiene un nuevo bloqueo P1. |
+| Head de código revisado | `624aec5416fcf1e0e85cfff12cda7c9b66c1363f`. |
+| Evidencia vigente | `8551b4ea25046e419173de8b495b1a509f755ce8`. |
 | Base | `3f94ba7fe9496e3b5e8a969f86e4f024ac68c7c5`. |
 | Alcance | Reconciliación Linear, entrega completa o parcial, pruebas de merge y cierre. |
 | Entorno | Fixtures locales y harness temporal. Sin `.env`, OAuth, servicios live, escrituras remotas, commit o push. |
@@ -71,6 +72,35 @@ No se observan incumplimientos duros de las reglas documentadas en el diff. El r
 
 - Ninguna para reproducir el bloqueo. El Orchestrator debe decidir si la corrección se implementa en el adaptador común o en un guard compartido invocado por ambos caminos.
 
-## NEXT_GATE
+## Retest de R1 y R2
 
-Reviewer → Developer para Remediation. Corregir P0 y P1, agregar regresiones de cero escrituras y repetir Testing independiente sobre un head posterior. Después, ejecutar nuevamente Reviewer sobre el mismo head probado.
+R1, el bypass de cierre directo de un padre con descendientes aplazados, queda cerrado. `validateDeliveredDescendants` ahora relee el subárbol nativo y rechaza descendientes diferidos, omitidos o no `Done/Complete` antes de cualquier escritura. R2, la omisión de `DeliveryScope` o de `linear.user` en Ready for Merge, queda cerrado. El gate Linear ahora falla cerrado ante ambas condiciones.
+
+### Nuevo P1. La reconciliación multi-entrega rechaza receipts históricos válidos de la Feature
+
+**Evidencia.** El primer PR de una Feature genera un Ready for Merge con `tracker-id` igual a la Feature, porque `check-feature.sh` toma `feature.tracker-id`. `reconcile-delivery.mjs:27` exige la misma identidad para el receipt mergeado. Sin embargo, `delivery-scope.mjs:45` exige que un receipt histórico usado por `previously-verified` tenga `tracker-id === item.id`. En una segunda entrega válida, un receipt de la Feature con `delivery-scope.included` que contiene `TEAM-2` y `TEAM-3` es rechazado cuando se usa como evidencia histórica de esos hijos.
+
+**Reproducción.** Un harness independiente creó una Feature `TEAM-1`, un `Subfeature` `TEAM-2` y un Bug `TEAM-3`. La primera entrega parcial incluyó `TEAM-2` y `TEAM-3`, dejó `TEAM-1` aplazada y se reconcilió correctamente. La segunda entrega completa incluyó los tres IDs y usó el Ready for Merge de la primera entrega como `previously-verified` para `TEAM-2` y `TEAM-3`. El segundo paso falló antes de las transiciones con `previous delivery receipt is not bound to the verified Linear issue`.
+
+**Fuente violada.** `TEST_PLAN.md`, D4-08, exige que dos PR parciales y un PR final acumulen sus `deliveryId`, heads e IDs y cierren la Feature solo cuando el conjunto cubra todos los requisitos. `TECHNICAL_DESIGN.md:187` exige conservar la evidencia de cada PR y cerrar el conjunto acumulado. El receipt histórico ya está vinculado a la Feature y su `delivery-scope.included`, por lo que exigir que su `tracker-id` sea cada hijo impide el contrato multi-entrega.
+
+**Resultado requerido.** Validar el receipt histórico contra la Feature actual y exigir que su binding de entrega incluya el issue verificado, sin exigir que `tracker-id` sea el ID del hijo. Agregar una regresión con receipts canónicos generados para la Feature y verificar el cierre hoja a raíz en la segunda entrega.
+
+## Retest EVIDENCE
+
+- `CLOWDER_LINEAR_LIVE=0 node --test --test-name-pattern='complete delivery|partial delivery|Feature closure requires|direct parent Done transition|Linear setup, recovery and gates' dev/tests/linear-delivery-reconciliation.test.mjs dev/tests/linear-adapter.test.mjs dev/tests/linear-integration.test.mjs`: 6 pasaron, 0 fallaron.
+- Harness independiente de R1: una transición directa del padre con hijo diferido devolvió `delivery proof defers native descendant TEAM-3 of TEAM-2`, conservó `Reviewer` y registró cero `save_issue` o `save_comment`.
+- Harness independiente multi-entrega: la primera entrega parcial se reconcilió, y la segunda falló antes de escribir por el binding histórico demasiado estricto descrito arriba.
+- La evidencia Tester `8551b4e` registra 65 pruebas focales, 56 pruebas de adaptador e integración, y el resultado completo del Orchestrator con código `624aec5`. No hubo `.env`, OAuth, live ni escrituras remotas.
+- `git diff --check`: pasó.
+
+## Retest DECISIONS
+
+- R1 y R2 quedan aceptados focalmente.
+- Spec sigue bloqueado por el nuevo P1 multi-entrega.
+- Standards no presenta incumplimientos duros.
+- No se recomienda Ready for Merge ni aprobación final hasta corregir y retestear el binding histórico.
+
+## Retest NEXT_GATE
+
+Reviewer → Developer para Remediation del P1 multi-entrega. Tester debe repetir D4-08 con receipts canónicos de Feature. Luego Reviewer debe reevaluar el mismo head de código, con la limitación live todavía documentada.
