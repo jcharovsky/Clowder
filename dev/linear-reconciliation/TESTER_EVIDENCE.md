@@ -173,3 +173,92 @@ Developer debe corregir D-001 y D-002, aclarar D-003 y D-004, añadir regresione
 ### Disposición
 
 Los defectos D-001, D-002, D-003 y D-004 quedan cerrados para este head. La aceptación independiente focal de Fase 1 pasa. Fases 2 a 4 siguen pendientes y requieren un ciclo Tester separado. El siguiente gate es continuar con la verificación de jerarquía y entrega, no repetir estos blockers.
+
+## Verificación independiente de F2, F3 y F4
+
+| Campo | Valor |
+| --- | --- |
+| STATUS | Bloqueado por un defecto P0 reproducible en la validación de evidencia histórica. |
+| Head probado | `1c858c67e6a22b290876ced459ea7c3c42c721fd`. |
+| Rama | `feat/linear-compatibility`. |
+| Entorno | Node local con fixtures estatales y harnesses temporales. No se usaron `.env`, OAuth, servicios live, UI, ni APIs remotas. |
+| Autorización Git | Sin commit y sin push para este registro. |
+
+### SOURCES
+
+- [Plan de reconciliación](PLAN.md).
+- [Technical Design](TECHNICAL_DESIGN.md).
+- [Test Plan](TEST_PLAN.md).
+- [PRD de Linear](../linear-compatibility/PRD.md).
+- [Developer Evidence](../linear-compatibility/DEVELOPER_EVIDENCE.md), usado como contexto y no como prueba independiente.
+- [CONTEXT](../../CONTEXT.md), [JIRA_RULES](../../JIRA_RULES.md), [verify-feature](../../skills/verify-feature/SKILL.md) y [diagnosing-bugs](../../skills/diagnosing-bugs/SKILL.md).
+
+### OUTPUTS
+
+- Verificación focal independiente de cierre de jerarquía, contenido, scope de entrega, reconciliación completa, reconciliación parcial, replay y recuperación.
+- Un oracle adversarial temporal para una evidencia histórica con alcance inconsistente. El harness se ejecutó desde `/tmp` y fue eliminado.
+- Este registro de evidencia, sin cambios de producto ni de tests permanentes.
+
+### EVIDENCE
+
+Comando focal ejecutado:
+
+```text
+CLOWDER_LINEAR_LIVE=0 node --test dev/tests/linear-delivery-scope.test.mjs dev/tests/linear-delivery-reconciliation.test.mjs dev/tests/linear-closure.test.mjs dev/tests/linear-content.test.mjs dev/tests/linear-reconciliation.test.mjs
+```
+
+Resultado observable: `61` tests pasaron, `0` fallaron, `0` cancelados y `0` omitidos en `3499.255084 ms`.
+
+La cobertura focal pasó en los siguientes grupos:
+
+- F2: Features sin hijos, jerarquía nativa Feature → Subfeature → Bug, descendientes archivados, paginación completa, detección de ciclos, duplicados, drift de identidad, proyecto, equipo, milestone, fase y preservación de issues extranjeros.
+- F3: composición breve de contenido, requisitos observables, documentos pendientes, Resources de commits publicados, preservación de links ajenos, deduplicación y replay de planes serializados.
+- F4: scope completo y parcial, cobertura exacta, heads de Review y CI, aprobación HITL ligada por digest, verificación de merge, cierre hoja antes de raíz, pendientes diferidos, múltiples heads, tampering de head o receipt y replay sin nuevas escrituras.
+- F1 de soporte: migración histórica, cero escrituras ante snapshot legado, prioridad explícita, inferida e heredada, assignee elegible, Resources y stale metadata.
+
+Todas las pruebas focales usaron `fakeTool` y estado local. Las llamadas `save_issue` y `save_comment` quedaron confinadas a fixtures, sin servicios ni mutaciones remotas. `git diff --check` pasó antes de registrar esta evidencia.
+
+### DEFECTS
+
+#### D-005, P0, una evidencia histórica con un issue simultáneamente incluido y diferido puede autorizar el cierre
+
+Fuente normativa: `TEST_PLAN.md` exige que la entrega parcial conserve abiertos los IDs aplazados y que el cierre use evidencia de entrega válida. `delivery-scope.mjs:43-48` solo verifica que el issue aparezca en `receipt.delivery-scope.included`, pero no rechaza que también aparezca en `deferred`. `schemas/ready-for-merge-receipt.schema.json:87-109` declara ambas listas como únicas internamente, pero no exige que sean disjuntas.
+
+Reproducción exacta del oracle adversarial temporal:
+
+1. Crear un receipt Ready for Merge con `delivery-scope.mode: partial`, `included: ["LIN-1"]` y `deferred: ["LIN-1"]`. El receipt conserva resultado `passed`, hashes válidos, PR válido y `tracker-id: LIN-1`.
+2. Crear un `DELIVERY_SCOPE.json` completo para `LIN-1`, retirar su evidencia actual de Reviewer y agregar `previously-verified` con el digest del receipt anterior.
+3. Ejecutar `validateScopeFile` con Feature, head y PR coincidentes.
+4. Resultado observado: `{"accepted":true,"mode":"complete","priorDeferred":["LIN-1"]}`.
+5. Un segundo oracle Ajv confirmó que el receipt inconsistente es aceptado por el schema actual, con `schemaAcceptsOverlappingScope: true` y `errors: null`.
+
+Resultado esperado: rechazo antes de cualquier reconciliación, porque una tarjeta que figura como diferida no puede satisfacer una prueba de entrega previa. Resultado observado: la prueba se acepta como `previously-verified`, por lo que `reconcileDelivery` puede usarla para cerrar o mantener cerrada la tarjeta sin evidencia independiente actual.
+
+Impacto: una evidencia histórica semánticamente inválida puede eludir la protección de entrega parcial y producir un cierre incorrecto. No se ejecutó ninguna escritura para demostrar el bypass, por lo que el hallazgo permanece reproducible y bloquea la aceptación hasta que el guard y el schema rechacen intersecciones entre `included` y `deferred`.
+
+### DECISIONS
+
+- F2, F3 y F4 pasan el foco automatizado local en el head probado.
+- D-005 bloquea el gate de Testing por integridad de cierre. Debe corregirse antes de Reviewer.
+- La suite global observada por el Orchestrator no se repitió en este rol. Su resultado independiente reportado fue `176/177`, con un fallo en el charter determinista de `dev/tests/linear-integration.test.mjs:115`, separado del foco F2–F4.
+- La prueba viva de Linear sigue fuera de alcance y no se realizó ninguna escritura remota.
+
+### ASSUMPTIONS
+
+- Un receipt histórico usado por `previously-verified` debe cumplir la misma separación de `included` y `deferred` que el scope de la entrega que lo emitió.
+- La aceptación de `validateScopeFile` es el seam correcto para detectar el bypass, porque precede las transiciones de `reconcileDelivery`.
+
+### RISKS
+
+- D-005 afecta autorización e integridad de cierre, aunque el oracle no mutó un proveedor real.
+- El fallo global del charter mencionado arriba requiere una disposición separada. No fue corregido desde Testing.
+- Sin un proyecto Linear descartable con estados canónicos, la aceptación viva permanece bloqueada por prerrequisito externo.
+
+### QUESTIONS
+
+- ¿Debe el schema compartido rechazar explícitamente toda intersección entre `included` y `deferred`, además del guard de `validateScopeFile`?
+- ¿La corrección debe invalidar también cualquier receipt histórico `complete` con `deferred` no vacío?
+
+### NEXT_GATE
+
+Developer debe corregir D-005 con un guard de cero escrituras y una regresión para receipts históricos inconsistentes. Tester debe repetir el foco de F4 y confirmar que el caso adversarial falla cerrado. Reviewer queda bloqueado hasta ese retest.
