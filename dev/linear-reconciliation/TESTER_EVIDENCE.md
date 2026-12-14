@@ -357,3 +357,42 @@ Reviewer puede evaluar el head `1fb3bd0`, sujeto a la validación completa del O
 - El foco de entrega directa pasó 8 de 8. Las variantes de descendiente aplazado y omitido fueron rechazadas antes de cualquier `save_issue` o `save_comment`, y la prueba de child directo sin PR mergeado conservó el estado `Reviewer`.
 - El harness independiente agregó un descendiente en estado `Reviewer` y llamó al guard común `validateDeliveredDescendants` con scope completo. Rechazó `unfinished or invalid native descendant` y registró cero escrituras del proveedor.
 - `git diff --check` y los checks focales de sintaxis pasaron. Las mutaciones del proveedor quedaron confinadas a fixtures locales.
+
+## Retest independiente de la remediación multi-entrega
+
+| Campo | Valor |
+| --- | --- |
+| STATUS | La reconciliación multi-entrega pasa en el head `ddb74cf7e33a3fbf8868b3097345b6c761216aeb`. La ruta CLI de validación histórica queda bloqueada por un hallazgo P1. |
+| SOURCES | `PLAN.md`, `TECHNICAL_DESIGN.md`, `TEST_PLAN.md`, `REVIEW.md`, `scripts/delivery-scope.mjs`, `scripts/check-delivery.sh`, `scripts/reconcile-delivery.mjs` y el head probado. |
+| OUTPUTS | Retest independiente documentado. No se modificó código de producto ni fixtures versionados. |
+| ENTORNO | Fixtures y harnesses locales. No se usaron `.env`, OAuth, Linear live, GitHub live, Jira ni escrituras remotas. |
+
+### EVIDENCE
+
+- `CLOWDER_LINEAR_LIVE=0 node --test dev/tests/linear-delivery-scope.test.mjs dev/tests/linear-delivery-reconciliation.test.mjs`: 14 pasaron, 0 fallaron. Incluye una entrega parcial seguida de una entrega completa con receipts canónicos de la Feature, binding de descendientes y cierre hoja a raíz.
+- `CLOWDER_LINEAR_LIVE=0 node --test dev/tests/linear-closure.test.mjs dev/tests/linear-adapter.test.mjs`: 79 pasaron, 0 fallaron. Las regresiones relacionadas con identidad, cierre, archivados, paginación y recuperación permanecen verdes.
+- Harness independiente con una entrega parcial y una final confirmó que el recibo anterior de la Feature se acepta para los issues incluidos cuando el `delivery-scope` coincide y se rechaza cuando el issue está fuera de `included` o la Feature raíz no coincide.
+- `node scripts/delivery-scope.mjs --scope ... --feature LIN-1 --reviewed-head <40-hex> --current-head <40-hex> --pull-request https://github.com/owner/repository/pull/7 --native-descendants ...` aceptó un receipt histórico con forma, digest, head y URL localmente válidos, pero con un PR no mergeado, con salida `ok: true` y sin invocar `gh`.
+- La misma entrada con `validateScopeFile` y un `runCommand` falso que devolvía el PR `OPEN` fue rechazada con `pull request is not merged at the verified final head` después de una llamada `gh`. Esto confirma que la comprobación existente funciona cuando se inyecta, pero `scripts/delivery-scope.mjs` no la pasa desde su CLI y `scripts/check-delivery.sh` usa esa ruta.
+
+### P1 reproducible
+
+La ruta CLI `check-delivery.sh` puede aceptar evidencia histórica no verificada por GitHub antes del merge. `validateScopeFile` solo llama `verifyGitHubMergeEvidence` cuando recibe `repo`, `config` y `runCommand`. El `main` de `scripts/delivery-scope.mjs` no entrega esos argumentos, por lo que los receipts históricos se validan por JSON, digest, identidad, scope y URL, sin comprobar comentario publicado, estado `MERGED`, head final, commit integrado ni checks reales. Esto contradice `TECHNICAL_DESIGN.md`, que exige que la evidencia anterior apunte a un recibo Ready for Merge real y que la ruta de preparación conserve esa garantía.
+
+### DECISIONS
+
+- R3 de reconciliación posmerge queda aceptado focalmente en `ddb74cf` para receipts canónicos de Feature y secuencias multi-entrega.
+- No recomiendo Ready for Merge mientras la ruta CLI permita pasar un receipt histórico no mergeado sin verificación externa equivalente.
+- No se hizo una prueba live. El hallazgo es reproducible con un fake local y no depende de credenciales ni de servicios externos.
+
+### RISKS
+
+- Un receipt histórico fabricado o nunca mergeado puede satisfacer el gate previo al merge, debilitando la evidencia acumulada de una Feature multi-PR.
+
+### QUESTIONS
+
+- Ninguna para reproducir el defecto. Developer debe decidir si `check-delivery.sh` pasa el contexto completo al verificador existente o si el gate CLI debe rechazar evidencia histórica sin verificación.
+
+### NEXT_GATE
+
+Developer debe corregir el P1 y agregar una regresión CLI que rechace un receipt histórico con PR abierto o comentario no publicado. Luego Tester repite este foco y Reviewer evalúa el mismo head.
