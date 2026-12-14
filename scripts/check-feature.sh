@@ -252,11 +252,17 @@ if [[ "$gate" == "ready-for-review" || "$gate" == "ready-for-merge" ]]; then
 fi
 
 if [[ "$gate" == "ready-for-merge" ]]; then
-  if [[ "$managed_linear" == true && -z "$delivery_scope_path" ]]; then
-    add_error "managed Linear ready-for-merge requires a versioned DeliveryScope"
-  elif [[ "$managed_linear" == true && "$manifest_delivery_scope" != DELIVERY_SCOPE.json ]]; then
-    add_error "managed Linear DeliveryScope must be bound as feature.delivery-scope: DELIVERY_SCOPE.json"
-  elif [[ -n "$delivery_scope_path" ]]; then
+  if [[ "$tracker_provider" == linear ]]; then
+    if [[ "$managed_linear" != true ]]; then
+      add_error "Linear ready-for-merge requires migration: set linear.user to an active human member"
+    fi
+    if [[ -z "$delivery_scope_path" ]]; then
+      add_error "Linear ready-for-merge requires a versioned DeliveryScope"
+    elif [[ "$manifest_delivery_scope" != DELIVERY_SCOPE.json ]]; then
+      add_error "Linear DeliveryScope must be bound as feature.delivery-scope: DELIVERY_SCOPE.json"
+    fi
+  fi
+  if [[ -n "$delivery_scope_path" ]]; then
     delivery_scope_output=""
     if ! delivery_scope_output="$("$SCRIPT_DIR/check-delivery.sh" --repo "$repo_path" --feature "$feature_dir" --scope "$delivery_scope_path" 2>&1)"; then
       add_error "delivery scope validation failed: $delivery_scope_output"

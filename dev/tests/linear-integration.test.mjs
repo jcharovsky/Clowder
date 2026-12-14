@@ -79,6 +79,9 @@ test('Linear setup, recovery and gates bind the provider, native scope and neutr
  assert.equal(r['tracker-provider'],'linear');assert.equal(r['tracker-id'],'TEAM-1');assert.equal(r['jira-feature'],undefined);assert.equal(r['reviewed-code-head'],head);assert.equal(r['final-pull-request-head'],final);
  assert.equal(ajv.compile(await read('schemas/ready-for-merge-receipt.schema.json'))(r),true);
  const calls=JSON.parse(await fs.readFile(f.stateFile)).calls;assert.equal(calls.some(([tool])=>tool.startsWith('save')),false);
+ const projectFile=path.join(wt,'.clowder/project.yaml'),manifestData=YAML.parse(await fs.readFile(manifest,'utf8')),projectData=YAML.parse(await fs.readFile(projectFile,'utf8'));delete projectData.linear.user;delete manifestData.feature['delivery-scope'];await fs.writeFile(projectFile,YAML.stringify(projectData));await fs.writeFile(manifest,YAML.stringify(manifestData));
+ assert.throws(()=>f.call('check-feature.sh',['--gate','ready-for-merge','--json'],wt),error=>/migration: set linear\.user/.test(error.stdout.toString())&&/requires a versioned DeliveryScope/.test(error.stdout.toString()));
+ await fs.writeFile(projectFile,YAML.stringify(linear()));await fs.writeFile(manifest,YAML.stringify(m));
 });
 
 test('doctor exercises official app-server metadata and fails closed on authentication/protocol/scope prerequisites without ACLI',async t=>{

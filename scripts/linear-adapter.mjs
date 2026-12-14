@@ -317,7 +317,7 @@ export class LinearAdapter {
   async validateDeliveryProof(request,target) {
     const delivery=request.delivery;check(object(delivery),'transition to Done requires a verified posmerge delivery proof');const current=await this.readItem(request['item-reference']);check(delivery.item===current.identifier,'delivery proof item does not match the transitioned issue');
     const receiptPath=await externalPath(this.repo,delivery.receipt,true),source=await readPlain(receiptPath);check(createHash('sha256').update(source).digest('hex')===delivery['receipt-sha256'],'delivery proof receipt digest mismatch');let receipt;try{receipt=JSON.parse(source);}catch{throw new Error('delivery proof receipt is not valid JSON');}
-    await validateSchema('ready-for-merge-receipt',receipt);check(receipt.result==='passed'&&receipt.kind==='clowder-ready-for-merge-receipt'&&receipt['delivery-scope-digest']===delivery['scope-digest'],'delivery proof is not a passed scope-bound Ready for Merge receipt');const binding=validateDeliveryBinding(receipt['delivery-scope']);check(binding.included.includes(delivery.item)&&binding['pull-request']===receipt['pull-request']&&binding['final-pull-request-head']===receipt['final-pull-request-head'],'delivery proof does not include the transitioned item');check(typeof delivery['receipt-comment']==='string'&&delivery['receipt-comment'].startsWith(`${receipt['pull-request']}#issuecomment-`),'delivery proof comment is not bound to the receipt pull request');const project=YAML.parse(await readPlain(path.join(this.repo,'.clowder/project.yaml')));await verifyGitHubMergeEvidence({repo:this.repo,config:{...project,linear:this.config},receipt,source,receiptComment:delivery['receipt-comment'],runCommand:this.runCommand});
+    await validateSchema('ready-for-merge-receipt',receipt);check(receipt.result==='passed'&&receipt.kind==='clowder-ready-for-merge-receipt'&&receipt['delivery-scope-digest']===delivery['scope-digest'],'delivery proof is not a passed scope-bound Ready for Merge receipt');const binding=validateDeliveryBinding(receipt['delivery-scope']);check(binding.included.includes(delivery.item)&&binding['pull-request']===receipt['pull-request']&&binding['final-pull-request-head']===receipt['final-pull-request-head'],'delivery proof does not include the transitioned item');if(target['work-type']!=='Feature'||!request.closure)await this.validateDeliveredDescendants(current,binding);check(typeof delivery['receipt-comment']==='string'&&delivery['receipt-comment'].startsWith(`${receipt['pull-request']}#issuecomment-`),'delivery proof comment is not bound to the receipt pull request');const project=YAML.parse(await readPlain(path.join(this.repo,'.clowder/project.yaml')));await verifyGitHubMergeEvidence({repo:this.repo,config:{...project,linear:this.config},receipt,source,receiptComment:delivery['receipt-comment'],runCommand:this.runCommand});
   }
   async previewMetadata(issueId, desired={}, expected) {
     check(object(desired),'metadata preview requires an object');
@@ -636,6 +636,21 @@ export class LinearAdapter {
     const parentDepth=targetParent?await this.hierarchyDepth(await this.readItem(targetParent)):0;
     await this.validateSubtree(item,seen,parentDepth);
     check(!seen.has(targetParent),'native reparent would create a cycle');
+  }
+  async validateDeliveredDescendants(item,binding) {
+    const included=new Set(binding.included),deferred=new Set(binding.deferred),seen=new Set([item.id]);
+    const visit=async parent=>{
+      const children=await this.closureChildren(parent,seen);
+      if(parent['work-type']==='Bug')check(children.length===0,'Bug cannot have decomposition children');
+      for(const child of children){
+        const current=await this.closureItem(child);
+        check(!deferred.has(current.identifier),`delivery proof defers native descendant ${current.identifier} of ${item.identifier}`);
+        check(included.has(current.identifier),`delivery proof omits native descendant ${current.identifier} of ${item.identifier}`);
+        check(current.status==='Done'&&current['lifecycle-phase']==='Complete',`unfinished or invalid native descendant ${current.identifier}`);
+        await visit(current);
+      }
+    };
+    await visit(item);
   }
   async validateClosure(item,r) {
     const seen=new Set([item.id]);

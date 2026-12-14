@@ -291,7 +291,7 @@ async function closureEvidence(f,item){
 }
 test('Feature closure requires all native descendants Done and Complete plus durable published merged-PR gate evidence',async t=>{
  const f=await setup(t),feature=await create(f),sub=await create(f,'Subfeature',{parent:feature.item.id},'sub'),bug=await create(f,'Bug',{parent:sub.item.id},'bug');
- const actual=await f.adapter.readItem(feature.item.id),before=snapshot(actual);const proof=await closureEvidence(f,actual);f.adapter.runCommand=proof.runCommand;
+ const actual=await f.adapter.readItem(feature.item.id),before=snapshot(actual),{createHash}=await import('node:crypto');const proof=await closureEvidence(f,actual);proof.receipt['delivery-scope'].included=[actual.identifier,sub.item.identifier,bug.item.identifier];const proofSource=JSON.stringify(proof.receipt)+'\n';await writeFile(proof.closure.receipt,proofSource);proof.published.body=proofSource;proof.closure.sha256=createHash('sha256').update(proofSource).digest('hex');proof.delivery['receipt-sha256']=proof.closure.sha256;f.adapter.runCommand=proof.runCommand;
  const req={...request('transition',{...before,status:'Done','lifecycle-phase':'Complete',labels:[id(115),id(200)]},before,feature.item.id),actor:'Product Manager',closure:proof.closure,delivery:proof.delivery};
  const invoke=name=>f.adapter.mutate(req,{receiptPath:path.join(f.root,name+'.json')});
  await assert.rejects(invoke('unfinished-sub'),/unfinished/);
