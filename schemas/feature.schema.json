@@ -230,8 +230,15 @@
               "type": "string"
             },
             "scope-digest": {
-              "type": "string",
-              "pattern": "^[a-f0-9]{64}$"
+              "oneOf": [
+                {
+                  "const": ""
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              ]
             }
           }
         }
