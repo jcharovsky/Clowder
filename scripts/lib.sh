@@ -247,10 +247,10 @@ valid_tracker_id() {
 
 # Validate identity and native scope through the public adapter read boundary.
 linear_feature_identity() {
-  local repo=$1 reference=$2 value
+  local repo=$1 reference=$2 expected_type=${3:-} value
   value="$(node "$(clowder_root)/scripts/linear-adapter.mjs" --repo "$repo" --read "$reference")" || return 1
-  jq -e --arg reference "$reference" '.identifier == $reference and .["work-type"] == "Feature" and .parent == null' <<<"$value" >/dev/null || {
-    printf '%s\n' 'clowder: Linear reference must identify a top-level Feature in the configured project/team/milestone' >&2
+  jq -e --arg reference "$reference" --arg expected "$expected_type" '.identifier == $reference and (.["work-type"] == "Feature" or .["work-type"] == "Chore") and .parent == null and ($expected == "" or .["work-type"] == $expected)' <<<"$value" >/dev/null || {
+    printf '%s\n' 'clowder: Linear reference must identify the requested top-level Feature or Chore in the configured project/team/milestone' >&2
     return 1
   }
 }

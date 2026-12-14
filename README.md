@@ -57,7 +57,7 @@ scripts/onboard.sh \
   --base-branch main
 ```
 
-Linear uses its native project, milestone, issue, and parent/sub-issue hierarchy. The project is the planning scope, a milestone represents an Epic, and nested issues represent Features, Subfeatures, and Bugs. Configure the seven Clowder workflow states on the Linear team manually because the official MCP server currently exposes state discovery but not state creation. The Linear MCP server is an external prerequisite. Authenticate it in Codex with `codex mcp add linear --url https://mcp.linear.app/mcp` followed by `codex mcp login linear`. Clowder never stores OAuth material or installs either provider integration.
+Linear uses its native project, milestone, issue, and parent/sub-issue hierarchy. The project is the planning scope, a milestone represents an Epic, and nested issues represent Features, Chores, Subfeatures, and Bugs. Configure the seven Clowder workflow states on the Linear team manually because the official MCP server currently exposes state discovery but not state creation. The Linear MCP server is an external prerequisite. Authenticate it in Codex with `codex mcp add linear --url https://mcp.linear.app/mcp` followed by `codex mcp login linear`. Clowder never stores OAuth material or installs either provider integration.
 
 ### Linear Requirements
 
@@ -66,7 +66,7 @@ Production setup validates existing Linear configuration without provisioning pr
 - An existing project associated with the configured team.
 - The exact team states `To Do`, `Product Manager`, `Architect`, `Developer`, `Tester`, `Reviewer`, and `Done`. Default `Todo` does not satisfy this contract.
 - A dedicated Lifecycle Phase label group with every canonical phase label from [the adapter contract](dev/linear-compatibility/LINEAR_ADAPTER.md).
-- A distinct work-type group with `Clowder Feature`, `Clowder Subfeature`, and `Clowder Bug`. The optional `linear.type-labels` map selects other unique names or UUIDs. Unrelated labels, including default `Feature` and `Bug`, remain preserved.
+- A distinct work-type group with `Clowder Feature`, `Clowder Subfeature`, and `Clowder Bug`. Add `Chore: Clowder Chore` to `linear.type-labels` to enable the independent Chore root. The optional map selects other unique names or UUIDs. Unrelated labels, including default `Feature` and `Bug`, remain preserved.
 - An eligible human assignee in `linear.user`. Every new managed issue has a native priority from 1 to 4.
 - A milestone for Epic grouping when `linear.milestone-policy` is `required`. The `optional` policy allows Features without milestones. Product Manager creates and refines milestones through the [typed planning mutation path](dev/linear-compatibility/LINEAR_PLANNING.md).
 - An enabled Codex MCP server named `linear` using `https://mcp.linear.app/mcp`, with `linear.integration: mcp` and the same `linear.mcp-endpoint` in the project configuration.
@@ -79,12 +79,12 @@ Feature setup accepts `linear:TEAM-123` or the configured provider's public iden
 
 Create or configure the Jira project and board manually with these exact Clowder requirements:
 
-- **Work types:** `Stage`, `Epic`, `Feature`, `Subfeature`, and `Bug`.
+- **Work types:** `Stage`, `Epic`, `Feature`, `Chore`, `Subfeature`, and `Bug`.
 - **Statuses and same-named board columns, in order:** `To Do`, `Product Manager`, `Architect`, `Developer`, `Tester`, `Reviewer`, and `Done`.
 - **Status Categories:** `To Do` uses `To Do`, the 5 role Statuses use `In Progress`, and `Done` uses `Done`.
-- **Native Parent:** every Epic, Feature, Subfeature, and Bug directly names the same Stage as its Jira Parent.
+- **Native Parent:** every Epic, Feature, Chore, Subfeature, and Bug directly names the same Stage as its Jira Parent.
 - **Linked work-item relation:** `Child`, with reciprocal labels `is parent of` and `is child of`.
-- **Linked hierarchy:** Epic → Feature → Subfeature → Bug. Each child has at most 1 linked parent. A Bug belongs to a Subfeature.
+- **Linked hierarchy:** Epic → Feature or Chore → Subfeature → Bug. Each child has at most 1 linked parent. A Chore is a root and can own its own decomposition.
 - **Lifecycle Phase field:** Jira's native `Labels` field. It must be visible and editable. Clowder uses exactly 1 label per card and does not require a custom Lifecycle Phase field. For example, Development uses `Development`, while Ready for Development uses `Ready-for-Development`.
 - **Managed assignee:** `.clowder/project.yaml` stores the stable human Jira account ID under `jira.user`. New managed cards require this value and receive it through ACLI's `--assignee` option. Existing cards and recovery records remain readable without it.
 - **Permissions:** the connected Jira identity can browse the project, search, create, edit, link, transition, and comment on work items, including editing Parent and Labels.

@@ -79,6 +79,19 @@ jq -n '{
   }
 }' > "$mock_state_dir/FIX-11.json"
 
+jq -n '{
+  key: "FIX-2",
+  fields: {
+    summary: "Epic fixture",
+    description: "Epic fixture.",
+    status: {name: "To Do"},
+    labels: ["Design"],
+    issuetype: {name: "Epic"},
+    parent: {key: "FIX-1", fields: {issuetype: {name: "Stage"}}},
+    issuelinks: []
+  }
+}' > "$mock_state_dir/FIX-2.json"
+
 mutation_env=(
   PATH="$mock_bin:$PATH"
   CLOWDER_TEST_JIRA_STATE_DIR="$mock_state_dir"
@@ -305,5 +318,26 @@ jq '.create.summary = "Conflicting creation payload"' "$create_request" > "$conf
 conflicting_create_output="$("$ROOT/scripts/jira-mutate.sh" --repo "$repo" --request "$conflicting_create_request" --receipt "$fixture_root/conflicting-create-receipt.json" --json 2>&1 || true)"
 assert_contains "$conflicting_create_output" 'mutation ID already exists with a different request digest'
 [[ "$(grep -c '^jira workitem create ' "$mock_log")" == 1 ]] || fail 'conflicting creation replay duplicated the Jira card'
+
+printf '%s\n' 'FIX-31' > "$mock_next_key"
+chore_request="$fixture_root/chore-create-request.json"
+chore_receipt="$fixture_root/chore-create-receipt.json"
+jq '
+  .["mutation-id"] = "FIX-create-chore-1" |
+  .actor = "Architect" |
+  .card["work-type"] = "Chore" |
+  .card["linked-parent"] = "FIX-2" |
+  .create.summary = "Independent Chore fixture" |
+  .create.description = "Outcome: validate generic maintenance work.\nReason: exercise Chore support.\nSource: Architect decomposition." |
+  .create.reason = "The approved design permits an independent Chore root." |
+  .create["next-action"] = "Dispatch the Chore when development is ready."
+' "$create_request" > "$chore_request"
+chore_output="$($ROOT/scripts/jira-mutate.sh --repo "$repo" --request "$chore_request" --receipt "$chore_receipt" --json)"
+assert_contains "$chore_output" '"ok": true'
+chore_card="$(jq -r '.card.key' "$chore_receipt")"
+[[ "$chore_card" == FIX-31 ]] || fail 'Chore receipt does not contain the created Jira card'
+[[ "$(jq -r '.fields.issuetype.name' "$mock_state_dir/$chore_card.json")" == Chore ]] || fail 'created Chore has the wrong work type'
+[[ "$(jq -r '.fields.parent.key' "$mock_state_dir/$chore_card.json")" == FIX-1 ]] || fail 'created Chore has the wrong native Stage Parent'
+[[ "$(jq -r '.fields.issuelinks[] | select(.outwardIssue != null) | .outwardIssue.key' "$mock_state_dir/$chore_card.json")" == FIX-2 ]] || fail 'created Chore has the wrong Epic grouping parent'
 
 printf '%s\n' 'jira entity mutation tests passed'

@@ -92,7 +92,7 @@ reason="$(jq -r '.create.reason' "$request_file")"
 next_action="$(jq -r '.create["next-action"]' "$request_file")"
 [[ "$description" != *CLOWDER_JIRA_CREATION* && "$description" != *CLOWDER_JIRA_MUTATION_* ]] || entity_die 'description contains a reserved Clowder mutation marker'
 
-[[ "$work_type" =~ ^(Stage|Epic|Feature|Subfeature|Bug)$ ]] || entity_die "invalid Jira work type: $work_type"
+[[ "$work_type" =~ ^(Stage|Epic|Feature|Subfeature|Bug|Chore)$ ]] || entity_die "invalid Jira work type: $work_type"
 valid_lifecycle_phase "$phase" || entity_die "invalid Lifecycle Phase: $phase"
 phase_label="$(lifecycle_phase_label "$phase")"
 
@@ -104,7 +104,7 @@ case "$work_type" in
     valid_jira_key "$stage_parent" || entity_die 'an Epic requires a valid native Stage Parent'
     [[ -z "$linked_parent" ]] || entity_die 'an Epic cannot have a linked Child parent'
     ;;
-  Feature|Subfeature|Bug)
+  Feature|Chore|Subfeature|Bug)
     valid_jira_key "$stage_parent" || entity_die "$work_type requires a valid native Stage Parent"
     valid_jira_key "$linked_parent" || entity_die "$work_type requires a valid linked Child parent"
     ;;
@@ -189,7 +189,7 @@ if [[ -n "$linked_parent" ]]; then
   read_card "$linked_parent" "$linked_parent_file"
   actual_parent_type="$(jq -r '.fields.issuetype.name // empty' "$linked_parent_file")"
   case "$work_type" in
-    Feature) expected_parent_type=Epic ;;
+    Feature|Chore) expected_parent_type=Epic ;;
     Subfeature) expected_parent_type=Feature ;;
     Bug) expected_parent_type=Subfeature ;;
     *) expected_parent_type='' ;;

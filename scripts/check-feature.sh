@@ -101,6 +101,8 @@ if [[ -f "$manifest" ]]; then
   schema_version="$(yaml_scalar "$manifest" schema-version 2>/dev/null || true)"
   manifest_provider="$(yaml_scalar "$manifest" feature.tracker-provider 2>/dev/null || true)"
   tracker_id="$(yaml_scalar "$manifest" feature.tracker-id 2>/dev/null || true)"
+  work_type="$(yaml_scalar "$manifest" feature.work-type 2>/dev/null || true)"
+  [[ -n "$work_type" ]] || work_type=Feature
   jira_key="$(yaml_scalar "$manifest" feature.jira-key 2>/dev/null || true)"
   slug="$(yaml_scalar "$manifest" feature.slug 2>/dev/null || true)"
   feature_name="$(yaml_scalar "$manifest" feature.name 2>/dev/null || true)"
@@ -120,13 +122,14 @@ if [[ -f "$manifest" ]]; then
   elif [[ "$manifest_provider" == linear ]]; then
     [[ "$(yaml_scalar "$manifest" feature.tracker-scope.project 2>/dev/null || true)" == "$configured_linear_project" ]] || add_error "manifest Linear project binding does not match configuration"
     [[ "$(yaml_scalar "$manifest" feature.tracker-scope.team 2>/dev/null || true)" == "$(yaml_scalar "$config" linear.team)" ]] || add_error "manifest Linear team binding does not match configuration"
-    if ! linear_feature_identity "$repo_path" "$tracker_id"; then add_error "Linear Feature identity or scope validation failed"; fi
+    if ! linear_feature_identity "$repo_path" "$tracker_id" "$work_type"; then add_error "Linear $work_type identity or scope validation failed"; fi
   else
     add_error "unsupported tracker provider: $manifest_provider"
   fi
   [[ -n "$slug" ]] || add_error "manifest lacks feature.slug"
   [[ -z "$slug" ]] || valid_slug "$slug" || add_error "Feature schema: $.feature.slug is invalid"
   [[ -n "$feature_name" ]] || add_error "manifest lacks feature.name"
+  [[ "$work_type" =~ ^(Feature|Chore)$ ]] || add_error "Feature schema: $.feature.work-type: expected Feature or Chore"
   [[ "$lifecycle_phase" =~ ^(intake|discovery|feature-definition|prd|design|test-planning|ready-for-development|orchestration|development|developer-verification|testing|review|remediation|ready-for-merge|production|complete|needs-information|rejected)$ ]] || add_error "Feature schema: $.feature.lifecycle-phase is invalid"
   [[ "$risk" =~ ^R[123]$ ]] || add_error "Feature schema: $.feature.risk: expected one of R1, R2, R3"
   [[ "$manifest_branch" == "$current_branch" ]] || add_error "manifest branch does not match current branch"

@@ -70,7 +70,7 @@
     "actor": {
       "enum": ["Orchestrator", "Product Manager", "Architect", "Developer", "Tester", "Reviewer"]
     },
-    "work-type": {"enum": ["Stage", "Epic", "Feature", "Subfeature", "Bug"]},
+    "work-type": {"enum": ["Stage", "Epic", "Feature", "Subfeature", "Bug", "Chore"]},
     "existing-card": {
       "type": "object",
       "additionalProperties": false,

@@ -21,6 +21,7 @@ jira:
   - Feature
   - Subfeature
   - Bug
+  - Chore
   native-parent-field: parent
   child-link-type: Child
   status-field: status

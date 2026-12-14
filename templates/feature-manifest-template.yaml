@@ -4,6 +4,7 @@ feature:
   tracker-id: JIRA-123
   slug: feature-name
   name: Feature Name
+  work-type: Feature
   lifecycle-phase: intake
   risk: R1
   source-requests: []

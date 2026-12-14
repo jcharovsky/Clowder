@@ -9,12 +9,13 @@ repo_path="$PWD"
 worktree_parent=""
 dry_run=false
 local_mode=false
+work_type=Feature
 
 usage() {
   cat <<'EOF'
-Usage: start-feature.sh [--repo PATH] [--worktree-dir PATH] [--dry-run] [--local] TRACKER-123 feature-slug
+Usage: start-feature.sh [--repo PATH] [--worktree-dir PATH] [--dry-run] [--local] [--work-type Feature|Chore] TRACKER-123 feature-slug
 
-Create a Feature worktree and durable artifacts. The command never commits, pushes, opens a pull request, or changes the tracker.
+Create a Feature or Chore worktree and durable artifacts. The command never commits, pushes, opens a pull request, or changes the tracker.
 Use --local to exercise Git worktree creation without Supacode.
 EOF
 }
@@ -25,12 +26,15 @@ while (($# > 0)); do
     --worktree-dir) worktree_parent=${2:?missing value for --worktree-dir}; shift 2 ;;
     --dry-run) dry_run=true; shift ;;
     --local) local_mode=true; shift ;;
+    --work-type) work_type=${2:?missing value for --work-type}; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     --) shift; break ;;
     -*) usage >&2; die "unknown argument: $1" ;;
     *) break ;;
   esac
 done
+
+[[ "$work_type" =~ ^(Feature|Chore)$ ]] || die "invalid root work type: $work_type"
 
 [[ $# -eq 2 ]] || { usage >&2; die "expected tracker item ID and feature slug"; }
 tracker_id=$1
@@ -55,7 +59,7 @@ prefix="$(yaml_scalar "$config" git.feature-prefix)"
 if [[ "$tracker_provider" == jira ]]; then
   [[ "${tracker_id%%-*}" == "$configured_jira_project" ]] || die "Jira key $tracker_id does not belong to configured project $configured_jira_project"
 elif [[ "$tracker_provider" == linear ]]; then
-  linear_feature_identity "$repo_path" "$tracker_id" || die "Linear Feature identity or scope validation failed"
+  linear_feature_identity "$repo_path" "$tracker_id" "$work_type" || die "Linear $work_type identity or scope validation failed"
 elif [[ "$tracker_provider" != linear ]]; then
   die "unsupported tracker provider: $tracker_provider"
 fi
@@ -128,6 +132,7 @@ cp "$root/templates/feature-manifest-template.yaml" "$feature_dir/feature.yaml"
 update_yaml_values "$feature_dir/feature.yaml" \
   feature.tracker-provider "$tracker_provider" \
   feature.tracker-id "$tracker_id" \
+  feature.work-type "$work_type" \
   feature.slug "$slug" \
   feature.name "$feature_id" \
   feature.branch "$branch" \
@@ -146,7 +151,7 @@ else
   ' "$feature_dir/feature.yaml" "$(yaml_scalar "$config" linear.project)" "$(yaml_scalar "$config" linear.team)"
 fi
 
-info "created Feature $feature_id"
+info "created $work_type $feature_id"
 info "worktree: $worktree_path"
 info "branch: $branch"
 info "next gate: complete and approve PRD, Technical Design, ADRs, and Test Plan"

@@ -83,7 +83,7 @@ next_action="$(jq -r '.relationship["next-action"]' "$request_file")"
 
 valid_jira_key "$card_id" || relationship_die "invalid Jira card key: $card_id"
 [[ "${card_id%%-*}" == "$jira_project" ]] || relationship_die 'Jira card belongs to a different configured project'
-[[ "$work_type" =~ ^(Stage|Epic|Feature|Subfeature|Bug)$ ]] || relationship_die "invalid Jira work type: $work_type"
+[[ "$work_type" =~ ^(Stage|Epic|Feature|Subfeature|Bug|Chore)$ ]] || relationship_die "invalid Jira work type: $work_type"
 if [[ "$work_type" == Stage ]]; then
   [[ -z "$stage_parent" ]] || relationship_die 'a Stage cannot have a native Parent'
   [[ -z "$to_parent" ]] || relationship_die 'a Stage cannot receive a linked Child parent'
@@ -167,10 +167,10 @@ validate_card() {
   ((count <= 1)) || relationship_die "$work_type has more than 1 linked Child parent"
   invalid_direction_count="$(jq --arg link_type "$jira_link_type" '[.fields.issuelinks[]? | select(.type.name == $link_type and .outwardIssue != null and .type.outward != "is child of")] | length' "$card_file")"
   [[ "$invalid_direction_count" == 0 ]] || relationship_die 'linked Child relationship has an invalid parent direction'
-  if ((count == 1)) && [[ "$work_type" =~ ^(Feature|Subfeature|Bug)$ ]]; then
+  if ((count == 1)) && [[ "$work_type" =~ ^(Feature|Chore|Subfeature|Bug)$ ]]; then
     actual_parent_type="$(jq -r --arg link_type "$jira_link_type" '.fields.issuelinks[] | select(.type.name == $link_type and .outwardIssue != null) | .outwardIssue.fields.issuetype.name // empty' "$card_file")"
     case "$work_type" in
-      Feature) [[ "$actual_parent_type" == Epic ]] || relationship_die 'Feature linked parent is not an Epic' ;;
+      Feature|Chore) [[ "$actual_parent_type" == Epic ]] || relationship_die "$work_type linked parent is not an Epic" ;;
       Subfeature) [[ "$actual_parent_type" == Feature ]] || relationship_die 'Subfeature linked parent is not a Feature' ;;
       Bug) [[ "$actual_parent_type" == Subfeature ]] || relationship_die 'Bug linked parent is not a Subfeature' ;;
     esac
@@ -180,7 +180,7 @@ validate_card() {
 
 expected_parent_type=''
 case "$work_type" in
-  Feature) expected_parent_type=Epic ;;
+  Feature|Chore) expected_parent_type=Epic ;;
   Subfeature) expected_parent_type=Feature ;;
   Bug) expected_parent_type=Subfeature ;;
 esac

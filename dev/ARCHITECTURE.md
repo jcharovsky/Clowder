@@ -68,10 +68,10 @@ Clowder enforces these invariants:
 - Exactly 1 player owns and executes a child card at a time.
 - An idle or retained agent thread does not authorize concurrent work.
 - The Orchestrator closes an accepted role thread before dispatching the next player.
-- Each independently shippable Feature maps to 1 provider-qualified Feature issue, Feature directory, PRD, Technical Design, Test Plan, branch, active worktree, and pull request.
-- Subfeatures and Bugs share their Feature branch, worktree, artifacts, and pull request.
+- Each independently shippable Feature or Chore maps to 1 provider-qualified root issue, root directory, PRD, Technical Design, Test Plan, branch, active worktree, and pull request.
+- Subfeatures and Bugs share their root branch, worktree, artifacts, and pull request.
 - Every executable tracker issue has exactly 1 canonical Status and exactly 1 canonical Lifecycle Phase label.
-- Every Jira Epic, Feature, Subfeature, and Bug has the same direct native Stage Parent.
+- Every Jira Epic, Feature, Chore, Subfeature, and Bug has the same direct native Stage Parent.
 - Every decomposed issue has at most 1 decomposition parent.
 - A Bug belongs to a Subfeature, never directly to a Feature.
 - Every supported tracker write passes through the provider-neutral dispatcher and a verified recoverable adapter.
@@ -101,7 +101,7 @@ The worktree is allocated after the Feature identity is stable and before Featur
 
 ## 5. Jira Domain Model
 
-Clowder uses exactly 5 Jira work types:
+Clowder uses exactly 6 Jira work types:
 
 ```text
 Native Stage Parent
@@ -109,18 +109,22 @@ Native Stage Parent
 Stage
 ├── Epic
 ├── Feature
+├── Chore
 ├── Subfeature
 └── Bug
 
 Linked Child Decomposition
 
 Epic
-└── Feature
+├── Feature
+│   └── Subfeature
+│       └── Bug
+└── Chore
     └── Subfeature
         └── Bug
 ```
 
-The native **Parent** field assigns every Epic, Feature, Subfeature, and Bug directly to the same Stage. Stage membership is never inherited through linked work items.
+The native **Parent** field assigns every Epic, Feature, Chore, Subfeature, and Bug directly to the same Stage. Stage membership is never inherited through linked work items.
 
 The custom linked-work-item relation named **Child** represents logical decomposition. Its reciprocal labels are `is parent of` and `is child of`. A parent may have several children, while each linked child has at most 1 parent.
 
@@ -143,7 +147,7 @@ Jira Status is canonical. The board column is its user-interface projection.
 
 Jira maps `To Do` to the `To Do` Status Category, the 5 player Statuses to `In Progress`, and `Done` to `Done`. Clowder operates on Status and does not inspect or mutate board columns or Status Categories.
 
-The Product Manager may close a completed parent Feature directly from `To Do` to `Done`. Closure requires a merged pull request, passed Feature gates, a verified Ready for Merge receipt comment, and every linked Subfeature and Bug at Status `Done` with Lifecycle Phase `Complete`.
+The Product Manager may close a completed root Feature or Chore directly from `To Do` to `Done`. Closure requires a merged pull request, passed root gates, a verified Ready for Merge receipt comment, and every linked Subfeature and Bug at Status `Done` with Lifecycle Phase `Complete`.
 
 ### 5.2 Lifecycle Phase
 
@@ -186,7 +190,7 @@ Status and Lifecycle Phase are independent. A role may advance Lifecycle Phase w
 | Orchestrator. | Contract enforcement, task routing, gate validation, role dispatch, clarification routing, and handoff coordination. | Tracker ownership, product intent, architecture, implementation, review approval, merge, or deployment. |
 | HITL. | Product scope, consequential architecture decisions, residual risk, pull requests, merge, deployment, destructive actions, and Git authorization mode. | Tracker issue ownership or direct specialist execution. |
 
-Every player may create a valid tracker issue when its work requires one. For Jira, Product Manager normally creates Stage, Epic, and Feature cards. For Linear, Product Manager refines native milestone Epic groupings and creates Feature issues. Architect normally creates Subfeatures. Developer, Tester, and Reviewer normally create Bugs under Subfeatures.
+Every player may create a valid tracker issue when its work requires one. For Jira, Product Manager normally creates Stage, Epic, Feature, and Chore cards. For Linear, Product Manager refines native milestone Epic groupings and creates Feature or Chore issues. Architect normally creates Subfeatures. Developer, Tester, and Reviewer normally create Bugs under Subfeatures.
 
 Only Developer writes product code. Product Manager and Architect may write their assigned Feature artifacts. Tester and Reviewer may write only their assigned evidence. Every Git action remains subject to the current session's authorization mode.
 

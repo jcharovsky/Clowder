@@ -15,7 +15,8 @@ import {verifyGitHubMergeEvidence} from './merge-proof.mjs';
 
 export const STATUSES = ['To Do','Product Manager','Architect','Developer','Tester','Reviewer','Done'];
 export const PHASES = ['Intake','Discovery','Feature-Definition','PRD','Design','Test-Planning','Ready-for-Development','Orchestration','Development','Developer-Verification','Testing','Review','Remediation','Ready-for-Merge','Production','Complete','Needs-Information','Rejected'];
-const TYPES = ['Feature','Subfeature','Bug'];
+const BASE_TYPES = ['Feature','Subfeature','Bug'];
+const TYPES = [...BASE_TYPES,'Chore'];
 const FIELDS = ['id','uuid','title','description','projectMilestone','status','labels','teamId','projectId','parentId','assignee','assigneeId','priority','attachments'];
 const DESCENDANT_FIELDS = ['id','uuid','teamId','projectId','projectMilestone','parentId'];
 const run = promisify(execFile);
@@ -131,10 +132,12 @@ export class LinearAdapter {
     const parentID=l=>l.parentId??(object(l.parent)?l.parent.id:(typeof l.parent==='string'?one(labels,g=>g.isGroup===true&&[g.id,g.name].includes(l.parent),'label parent group').id:undefined));
     const phases={},types={};
     for(const name of PHASES)phases[name]=activeLabel(one(labels,l=>l.name===name&&parentID(l)===phaseGroup.id&&!l.isGroup,`phase label ${name}`),'phase label');
-    const typeNames=c['type-labels']??Object.fromEntries(TYPES.map(name=>[name,`Clowder ${name}`]));
-    check(object(typeNames)&&equal(Object.keys(typeNames).sort(),TYPES.toSorted())&&Object.values(typeNames).every(v=>typeof v==='string'&&v.trim()),'invalid canonical type label map');
+    const typeNames=c['type-labels']??Object.fromEntries(BASE_TYPES.map(name=>[name,`Clowder ${name}`]));
+    check(object(typeNames),'invalid canonical type label map');
+    const configuredTypes=Object.keys(typeNames).sort();
+    check(BASE_TYPES.every(name=>Object.hasOwn(typeNames,name))&&configuredTypes.every(name=>TYPES.includes(name))&&Object.values(typeNames).every(v=>typeof v==='string'&&v.trim()),'invalid canonical type label map');
     unique(Object.values(typeNames),'canonical type mapping');
-    for(const name of TYPES)types[name]=activeLabel(one(labels,l=>[l.id,l.name].includes(typeNames[name])&&parentID(l)===typeGroup.id&&!l.isGroup,`type label ${name}`),'work type label');
+    for(const name of configuredTypes)types[name]=activeLabel(one(labels,l=>[l.id,l.name].includes(typeNames[name])&&parentID(l)===typeGroup.id&&!l.isGroup,`type label ${name}`),'work type label');
     for(const managed of [...Object.values(types),...Object.values(phases)])one(labels,l=>l.name===managed.name,`managed label name ${managed.name}, rename conflicting labels, retirement does not resolve name ambiguity`);
     let configuredUser=null,eligibleUsers=[];
     if(c.user!==undefined) {
@@ -231,10 +234,10 @@ export class LinearAdapter {
     return this.normalize(raw,{ancestors,depth});
   }
   async validateHierarchy(item,ancestors=[],resolvedParent=null) {
-    if(item['work-type']==='Feature') {check(item.parent===null,'Feature must be top level');return;}
+    if(['Feature','Chore'].includes(item['work-type'])) {check(item.parent===null,`${item['work-type']} must be top level`);return;}
     check(uuid(item.parent),'child requires exactly one native parent');
     const parent=resolvedParent??await this.readItem(item.parent,{ancestors:[...ancestors,item.id??'request-target'],depth:2});
-    check(['Feature','Subfeature'].includes(parent['work-type']),'invalid native hierarchy parent type');
+    check(['Feature','Chore','Subfeature'].includes(parent['work-type']),'invalid native hierarchy parent type');
     check(item['work-type']==='Bug'||item['work-type']==='Subfeature','invalid native hierarchy child type');
     check(parent.project===item.project&&parent.team===item.team&&parent.milestone===item.milestone,'parent scope or milestone mismatch');
   }
@@ -247,6 +250,7 @@ export class LinearAdapter {
     const s=this.scope;
     check(state.project===s.project.id&&state.team===s.team.id&&(state.milestone===null&&(this.milestonePolicy()==='optional'||allowHistoricalRecovery)||s.milestones.some(m=>m.id===state.milestone)),'request scope or milestone mismatch');
     check(equal(state.labels,state.labels.toSorted()),'snapshot labels must be sorted');
+    check(typeof state['work-type']==='string'&&s.types[state['work-type']],'snapshot has an unconfigured work type');
     const required=[s.types[state['work-type']].id,s.phases[state['lifecycle-phase']].id];
     check(required.every(id=>state.labels.includes(id)),'snapshot missing type or phase label');
     for(const id of state.labels) {
@@ -304,12 +308,12 @@ export class LinearAdapter {
       const expectedLabels=from.labels.filter(id=>id!==this.scope.phases[from['lifecycle-phase']].id);
       expectedLabels.push(this.scope.phases[to['lifecycle-phase']].id);
       check(equal([...new Set(expectedLabels)].sort(),to.labels),'transition must preserve all unrelated labels');
-      if(from.status==='To Do'&&to.status==='Done')check(actor==='Product Manager'&&from['work-type']==='Feature','only Product Manager closes a queued Feature');
+      if(from.status==='To Do'&&to.status==='Done')check(actor==='Product Manager'&&['Feature','Chore'].includes(from['work-type']),`only Product Manager closes a queued ${from['work-type']}`);
       else if(from.status==='To Do')check(actor==='Orchestrator','only Orchestrator dispatches or updates a queued phase');
       else check(actor===from.status,'actor must match source owner');
-      if(to.status==='Done'&&to['work-type']==='Feature')check(actor==='Product Manager'&&from.status==='To Do'&&to['lifecycle-phase']==='Complete'&&request.closure,'Feature closure requires Product Manager, Complete and gate evidence');
-      else if(to.status==='Done'){check(!request.closure,'closure evidence only applies to Feature closure');check(from.status==='Reviewer'&&actor==='Reviewer'&&to['lifecycle-phase']==='Complete','only Reviewer may close a non-Feature card with Complete phase');}
-      else check(!request.closure,'closure evidence only applies to Feature closure');
+      if(to.status==='Done'&&['Feature','Chore'].includes(to['work-type']))check(actor==='Product Manager'&&from.status==='To Do'&&to['lifecycle-phase']==='Complete'&&request.closure,`${to['work-type']} closure requires Product Manager, Complete and gate evidence`);
+      else if(to.status==='Done'){check(!request.closure,'closure evidence only applies to root work-item closure');check(from.status==='Reviewer'&&actor==='Reviewer'&&to['lifecycle-phase']==='Complete','only Reviewer may close a non-root card with Complete phase');}
+      else check(!request.closure,'closure evidence only applies to root work-item closure');
     } else if(from.status==='To Do')check(['Orchestrator','Product Manager','Architect'].includes(actor),'actor cannot edit queued card');
     else if(from.status==='Done')check(actor==='Orchestrator','only Orchestrator administratively edits Done');
     else check(actor===from.status,'actor must match source owner');
@@ -317,7 +321,7 @@ export class LinearAdapter {
   async validateDeliveryProof(request,target) {
     const delivery=request.delivery;check(object(delivery),'transition to Done requires a verified posmerge delivery proof');const current=await this.readItem(request['item-reference']),root=await this.rootFeature(current);check(delivery.item===current.identifier,'delivery proof item does not match the transitioned issue');
     const receiptPath=await externalPath(this.repo,delivery.receipt,true),source=await readPlain(receiptPath);check(createHash('sha256').update(source).digest('hex')===delivery['receipt-sha256'],'delivery proof receipt digest mismatch');let receipt;try{receipt=JSON.parse(source);}catch{throw new Error('delivery proof receipt is not valid JSON');}
-    await validateSchema('ready-for-merge-receipt',receipt);check(receipt.result==='passed'&&receipt.kind==='clowder-ready-for-merge-receipt'&&receipt['tracker-provider']==='linear'&&receipt['tracker-id']===root.identifier&&receipt['delivery-scope-digest']===delivery['scope-digest'],'delivery proof is not a passed scope-bound Ready for Merge receipt');const binding=validateDeliveryBinding(receipt['delivery-scope']);check(binding.feature===root.identifier&&binding.included.includes(delivery.item)&&!binding.deferred.includes(delivery.item)&&binding['pull-request']===receipt['pull-request']&&binding['final-pull-request-head']===receipt['final-pull-request-head'],'delivery proof does not include the transitioned item');if(target['work-type']!=='Feature'||!request.closure)await this.validateDeliveredDescendants(current,binding);check(typeof delivery['receipt-comment']==='string'&&delivery['receipt-comment'].startsWith(`${receipt['pull-request']}#issuecomment-`),'delivery proof comment is not bound to the receipt pull request');const project=YAML.parse(await readPlain(path.join(this.repo,'.clowder/project.yaml')));await verifyGitHubMergeEvidence({repo:this.repo,config:{...project,linear:this.config},receipt,source,receiptComment:delivery['receipt-comment'],runCommand:this.runCommand});
+    await validateSchema('ready-for-merge-receipt',receipt);check(receipt.result==='passed'&&receipt.kind==='clowder-ready-for-merge-receipt'&&receipt['tracker-provider']==='linear'&&receipt['tracker-id']===root.identifier&&receipt['delivery-scope-digest']===delivery['scope-digest'],'delivery proof is not a passed scope-bound Ready for Merge receipt');const binding=validateDeliveryBinding(receipt['delivery-scope']);check(binding.feature===root.identifier&&binding.included.includes(delivery.item)&&!binding.deferred.includes(delivery.item)&&binding['pull-request']===receipt['pull-request']&&binding['final-pull-request-head']===receipt['final-pull-request-head'],'delivery proof does not include the transitioned item');if(!['Feature','Chore'].includes(target['work-type'])||!request.closure)await this.validateDeliveredDescendants(current,binding);check(typeof delivery['receipt-comment']==='string'&&delivery['receipt-comment'].startsWith(`${receipt['pull-request']}#issuecomment-`),'delivery proof comment is not bound to the receipt pull request');const project=YAML.parse(await readPlain(path.join(this.repo,'.clowder/project.yaml')));await verifyGitHubMergeEvidence({repo:this.repo,config:{...project,linear:this.config},receipt,source,receiptComment:delivery['receipt-comment'],runCommand:this.runCommand});
   }
   async previewMetadata(issueId, desired={}, expected) {
     check(object(desired),'metadata preview requires an object');
@@ -655,7 +659,7 @@ export class LinearAdapter {
   async rootFeature(item) {
     let current=item;
     while(current.parent)current=await this.readItem(current.parent);
-    check(current['work-type']==='Feature'&&current.parent===null,'delivery proof item is not under a native Feature root');
+    check(['Feature','Chore'].includes(current['work-type'])&&current.parent===null,'delivery proof item is not under a native Feature or Chore root');
     return current;
   }
   async validateClosure(item,r) {

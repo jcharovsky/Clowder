@@ -4,28 +4,30 @@ This is the authoritative Jira contract for every Clowder agent. Read it before 
 
 ## Card Types
 
-Clowder uses exactly 5 Jira work types:
+Clowder uses exactly 6 Jira work types:
 
 - **Stage.** The native Parent scope for all cards in 1 planning scope.
 - **Epic.** A group of related Features inside a Stage.
 - **Feature.** An independently shippable product outcome with 1 PRD, 1 Technical Design, 1 Test Plan, 1 branch, 1 worktree, and 1 pull request.
-- **Subfeature.** A bounded technical or product part of a Feature. It shares the Feature branch, worktree, and pull request.
+- **Chore.** An independently deliverable maintenance or migration outcome with the same artifacts, branch, worktree, pull request, and closure gates as a Feature. It is never a subtask.
+- **Subfeature.** A bounded technical or product part of a Feature or Chore. It shares the root branch, worktree, and pull request.
 - **Bug.** A defect attached to exactly 1 Subfeature.
 
 Clowder does not use Task, Story, Sub-task, or any smaller tracked work type. Acceptance criteria, checklists, and implementation steps remain content inside a card.
 
 ## 2 Relationships
 
-Each Epic, Feature, Subfeature, and Bug has the native Stage Parent. Applicable cards also have the linked decomposition relationship below.
+Each Epic, Feature, Chore, Subfeature, and Bug has the native Stage Parent. Applicable cards also have the linked decomposition relationship below.
 
 ### Native Stage Parent
 
-Set Jira's native **Parent** field directly on every Epic, Feature, Subfeature, and Bug. All 4 cards reference the same Stage. This relationship is not hereditary.
+Set Jira's native **Parent** field directly on every Epic, Feature, Chore, Subfeature, and Bug. All cards reference the same Stage. This relationship is not hereditary.
 
 ```text
 Stage
 ├── Epic
 ├── Feature
+├── Chore
 ├── Subfeature
 └── Bug
 ```
@@ -67,8 +69,8 @@ Every player role can create Jira cards. Creation authority is distributed, but 
 
 Normal creation responsibilities are:
 
-- The Product Manager creates or refines Stages, Epics, and Features.
-- The Architect creates technical Subfeatures under Features.
+- The Product Manager creates or refines Stages, Epics, Features, and Chores.
+- The Architect creates technical Subfeatures under Features or Chores.
 - The Developer, Tester, or Reviewer creates Bugs under Subfeatures when a defect is discovered.
 - Any role may create another valid card when the current work requires it, subject to the same parent, Status, and handoff checks.
 
@@ -144,7 +146,7 @@ Creation embeds a request-digest-bound recovery marker in the Jira description. 
 
 Retries with the same mutation ID and request digest are safe. Reusing a mutation ID with different content, stale source state, unauthorized actor, hierarchy defect, or ambiguous partial state is rejected. A failed or ambiguous operation creates no success receipt. All Jira mutation paths use the [shared external receipt publisher](dev/linear-compatibility/RECEIPT_PUBLICATION.md), which rejects replaced receipt ancestors and occupied file, directory, or symlink leaves. Publication failure preserves durable records for the identical mutation ID and digest retry.
 
-For direct Feature closure, the wrapper also rereads every linked Subfeature and Bug. It verifies Status `Done`, Lifecycle Phase `Complete`, the direct Stage Parent, the linked parent, type, direction, and cardinality before recording intent.
+For direct Feature or Chore closure, the wrapper also rereads every linked Subfeature and Bug. It verifies Status `Done`, Lifecycle Phase `Complete`, the direct Stage Parent, the linked parent, type, direction, and cardinality before recording intent.
 
 **This is a recoverable serial transaction, not an atomic Jira compare-and-swap.** ACLI exposes reads, comments, creates, edits, links, and Status transitions as separate calls. Safety therefore depends on Clowder's exactly 1 Active Owner invariant and exclusive use of this adapter.
 

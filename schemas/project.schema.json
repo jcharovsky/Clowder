@@ -96,7 +96,8 @@
             "Epic",
             "Feature",
             "Subfeature",
-            "Bug"
+            "Bug",
+            "Chore"
           ]
         },
         "native-parent-field": {
@@ -246,6 +247,10 @@
               "minLength": 1
             },
             "Bug": {
+              "type": "string",
+              "minLength": 1
+            },
+            "Chore": {
               "type": "string",
               "minLength": 1
             }

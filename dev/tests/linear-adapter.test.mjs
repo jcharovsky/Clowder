@@ -131,6 +131,16 @@ test('Feature-level Bugs are valid native leaves and cannot own decomposition ch
  assert.equal((await f.adapter.readItem(bug.item.id))['work-type'],'Bug');
  await assert.rejects(create(f,'Subfeature',{parent:bug.item.id},'invalid-child'),/invalid native hierarchy/);
 });
+test('configured Chore is an independent root with the same native decomposition contract as a Feature',async t=>{
+ const f=await setup(t);
+ f.adapter.config['type-labels']={Feature:'Clowder Feature',Subfeature:'Clowder Subfeature',Bug:'Clowder Bug',Chore:'Clowder Chore'};
+ f.labels.push({id:id(203),name:'Clowder Chore',parentId:id(11)});
+ const chore=await create(f,'Chore',{labels:[id(100),id(203)]},'chore-root');
+ assert.equal((await f.adapter.readItem(chore.item.id))['work-type'],'Chore');
+ const sub=await create(f,'Subfeature',{parent:chore.item.id},'chore-sub');
+ assert.equal((await f.adapter.readItem(sub.item.id)).parent,chore.item.id);
+ await assert.rejects(create(f,'Chore',{parent:chore.item.id,labels:[id(100),id(203)]},'nested-chore'),/must be top level/);
+});
 test('Features may close without descendants and nested Subfeatures respect max-depth',async t=>{
  const f=await setup(t);f.adapter.verifyClosure=async()=>{};
  const feature=await create(f);const proof=await closureEvidence(f,await f.adapter.readItem(feature.item.id));f.adapter.runCommand=proof.runCommand;const closed=await change(f,'transition',feature.item.id,{status:'Done','lifecycle-phase':'Complete',labels:[id(115),id(200)]},'Product Manager',{closure:proof.closure,delivery:proof.delivery});

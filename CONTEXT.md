@@ -18,9 +18,13 @@ A grouping of Features within the planning scope. An Epic has no independent Fea
 
 An independently shippable product outcome. It owns the PRD, Technical Design, Test Plan, branch, worktree, and delivery pull requests. Its identity includes the tracker provider and public item identifier.
 
+## Chore
+
+An independently deliverable maintenance or migration outcome. It owns the same PRD, Technical Design, Test Plan, branch, worktree, pull request, and closure gates as a Feature. A Chore is a root and may own Subfeatures and Bugs.
+
 ## Subfeature
 
-A bounded technical or product part of a Feature. It shares the Feature branch, worktree, and delivery pull requests.
+A bounded technical or product part of a Feature or Chore. It shares the root's branch, worktree, and delivery pull requests.
 
 ## Bug
 
@@ -28,15 +32,15 @@ A defect attached to the smallest relevant Subfeature in Jira, or to the Feature
 
 ## Decomposition Parent
 
-The single parent that expresses logical decomposition. Jira uses its custom Child Link. Linear uses native issue parents up to the configured maximum depth. Each Linear Feature is a root and can belong to an Epic milestone under the configured milestone policy.
+The single parent that expresses logical decomposition. Jira uses its custom Child Link. Linear uses native issue parents up to the configured maximum depth. Each Linear Feature or Chore is a root and can belong to an Epic milestone under the configured milestone policy.
 
 ## Native Parent
 
-For Jira, the Parent field assigns each Epic, Feature, Subfeature, or Bug directly to its Stage. In Linear, a Subfeature or Bug has one native parent of type Feature or Subfeature.
+For Jira, the Parent field assigns each Epic, Feature, Chore, Subfeature, or Bug directly to its Stage. In Linear, a Subfeature or Bug has one native parent of type Feature, Chore, or Subfeature.
 
 ## Child Link
 
-Jira's custom linked-work-item relation with reciprocal labels `is parent of` and `is child of`. It expresses Epic → Feature → Subfeature → Bug decomposition independently of the native Stage Parent.
+Jira's custom linked-work-item relation with reciprocal labels `is parent of` and `is child of`. It expresses Epic → Feature or Chore → Subfeature → Bug decomposition independently of the native Stage Parent.
 
 ## Status
 

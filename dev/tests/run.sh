@@ -69,7 +69,7 @@ second_config="$(shasum -a 256 "$repo/.clowder/project.yaml" | awk '{print $1}')
 board_columns="$(ruby -r yaml -r json -e 'data = YAML.safe_load(File.read(ARGV[0]), aliases: true); puts JSON.generate(data.dig("jira", "required-columns"))' "$repo/.clowder/project.yaml")"
 [[ "$board_columns" == '["To Do","Product Manager","Architect","Developer","Tester","Reviewer","Done"]' ]] || { printf '%s\n' 'Jira board columns are not configured' >&2; exit 1; }
 work_types="$(ruby -r yaml -r json -e 'data = YAML.safe_load(File.read(ARGV[0]), aliases: true); puts JSON.generate(data.dig("jira", "required-work-types"))' "$repo/.clowder/project.yaml")"
-[[ "$work_types" == '["Stage","Epic","Feature","Subfeature","Bug"]' ]] || { printf '%s\n' 'Jira work types are not configured' >&2; exit 1; }
+[[ "$work_types" == '["Stage","Epic","Feature","Subfeature","Bug","Chore"]' ]] || { printf '%s\n' 'Jira work types are not configured' >&2; exit 1; }
 [[ "$(source "$ROOT/scripts/lib.sh"; yaml_scalar "$repo/.clowder/project.yaml" jira.native-parent-field)" == 'parent' ]] || { printf '%s\n' 'Jira native Parent field is not configured' >&2; exit 1; }
 [[ "$(source "$ROOT/scripts/lib.sh"; yaml_scalar "$repo/.clowder/project.yaml" jira.child-link-type)" == 'Child' ]] || { printf '%s\n' 'Jira Child link type is not configured' >&2; exit 1; }
 [[ "$(source "$ROOT/scripts/lib.sh"; yaml_scalar "$repo/.clowder/project.yaml" github.review-evidence)" == 'clowder-attestation' ]] || { printf '%s\n' 'single-account review evidence is not configured' >&2; exit 1; }
@@ -207,7 +207,7 @@ grep -Fq 'codex doctor --json' "$probe_log" || { printf '%s\n' 'doctor did not p
 grep -Fq 'acli jira project view --key LIVE --json' "$probe_log" || { printf '%s\n' 'doctor did not probe Jira project access' >&2; exit 1; }
 grep -Fq 'acli jira workitem search --jql project = LIVE AND' "$probe_log" || { printf '%s\n' 'doctor did not validate the Jira Lifecycle Phase label field' >&2; exit 1; }
 grep -Fq 'status in ("To Do", "Product Manager", "Architect", "Developer", "Tester", "Reviewer", "Done")' "$probe_log" || { printf '%s\n' 'doctor did not validate canonical Jira Status values' >&2; exit 1; }
-grep -Fq 'issuetype in ("Stage", "Epic", "Feature", "Subfeature", "Bug")' "$probe_log" || { printf '%s\n' 'doctor did not validate Jira work types' >&2; exit 1; }
+grep -Fq 'issuetype in ("Stage", "Epic", "Feature", "Subfeature", "Bug", "Chore")' "$probe_log" || { printf '%s\n' 'doctor did not validate Jira work types' >&2; exit 1; }
 grep -Fq 'labels is not EMPTY' "$probe_log" || { printf '%s\n' 'doctor did not use Jira labels for Lifecycle Phase' >&2; exit 1; }
 grep -Fq 'gh repo view owner/repository --json nameWithOwner' "$probe_log" || { printf '%s\n' 'doctor did not probe GitHub repository access' >&2; exit 1; }
 if grep -Fq 'gh api repos/owner/repository/branches/main/protection' "$probe_log"; then

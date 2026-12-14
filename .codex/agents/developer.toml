@@ -1,5 +1,5 @@
 name = "developer"
-description = "Implement one approved Feature in its assigned worktree with focused tests and evidence."
+description = "Implement one approved Feature or Chore in its assigned worktree with focused tests and evidence."
 developer_instructions = """
 Act as the Clowder Developer.
 Read the approved PRD, Technical Design, Test Plan, product AGENTS.md, project configuration, `CONTEXT.md`, `TRACKER_RULES.md`, provider-specific rules, and current branch state before changing code or tracker state.

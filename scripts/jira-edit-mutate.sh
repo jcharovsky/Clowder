@@ -90,7 +90,7 @@ next_action="$(jq -r '.edit["next-action"]' "$request_file")"
 
 valid_jira_key "$card_id" || edit_die "invalid Jira card key: $card_id"
 [[ "${card_id%%-*}" == "$jira_project" ]] || edit_die 'Jira card belongs to a different configured project'
-[[ "$work_type" =~ ^(Stage|Epic|Feature|Subfeature|Bug)$ ]] || edit_die "invalid Jira work type: $work_type"
+[[ "$work_type" =~ ^(Stage|Epic|Feature|Subfeature|Bug|Chore)$ ]] || edit_die "invalid Jira work type: $work_type"
 [[ "$from_description" != *CLOWDER_JIRA_* && "$to_description" != *CLOWDER_JIRA_* ]] || edit_die 'logical description contains a reserved Clowder mutation marker'
 
 case "$work_type" in
@@ -101,7 +101,7 @@ case "$work_type" in
     valid_jira_key "$stage_parent" || edit_die 'an Epic requires a valid native Stage Parent'
     [[ -z "$linked_parent" ]] || edit_die 'an Epic cannot have a linked Child parent'
     ;;
-  Feature|Subfeature|Bug)
+  Feature|Chore|Subfeature|Bug)
     valid_jira_key "$stage_parent" || edit_die "$work_type requires a valid native Stage Parent"
     valid_jira_key "$linked_parent" || edit_die "$work_type requires a valid linked Child parent"
     ;;
@@ -200,13 +200,13 @@ validate_structure() {
     Stage|Epic)
       [[ "$parent_count" == 0 ]] || edit_die "$work_type has an unexpected linked Child parent"
       ;;
-    Feature|Subfeature|Bug)
+    Feature|Chore|Subfeature|Bug)
       [[ "$parent_count" == 1 ]] || edit_die "$work_type must have exactly 1 linked Child parent, found $parent_count"
       actual_parent="$(jq -r --arg link_type "$jira_link_type" '.fields.issuelinks[] | select(.type.name == $link_type and .outwardIssue != null) | .outwardIssue["key"]' "$card_file")"
       actual_parent_type="$(jq -r --arg link_type "$jira_link_type" '.fields.issuelinks[] | select(.type.name == $link_type and .outwardIssue != null) | .outwardIssue.fields.issuetype.name // empty' "$card_file")"
       [[ "$actual_parent" == "$linked_parent" ]] || edit_die "linked Child parent differs from request: expected $linked_parent, found ${actual_parent:-missing}"
       case "$work_type" in
-        Feature) [[ "$actual_parent_type" == Epic ]] || edit_die 'Feature linked parent is not an Epic' ;;
+        Feature|Chore) [[ "$actual_parent_type" == Epic ]] || edit_die "$work_type linked parent is not an Epic" ;;
         Subfeature) [[ "$actual_parent_type" == Feature ]] || edit_die 'Subfeature linked parent is not a Feature' ;;
         Bug) [[ "$actual_parent_type" == Subfeature ]] || edit_die 'Bug linked parent is not a Subfeature' ;;
       esac

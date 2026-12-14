@@ -185,7 +185,8 @@
           "enum": [
             "Feature",
             "Subfeature",
-            "Bug"
+            "Bug",
+            "Chore"
           ]
         },
         "project": {

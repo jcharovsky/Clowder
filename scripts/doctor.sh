@@ -95,7 +95,7 @@ else
       [[ "$jira_status_field_value" == "status" ]] || errors+=("jira.status-field must identify Jira's native status field")
       [[ "$jira_lifecycle_field_value" == "labels" ]] || errors+=("jira.lifecycle-phase-field must identify Jira's native labels field")
       [[ "$jira_columns_value" == '["To Do","Product Manager","Architect","Developer","Tester","Reviewer","Done"]' ]] || errors+=("jira.required-columns must contain the 7 ordered Clowder columns")
-      [[ "$jira_work_types_value" == '["Stage","Epic","Feature","Subfeature","Bug"]' ]] || errors+=("jira.required-work-types must contain Stage, Epic, Feature, Subfeature, and Bug in order")
+      [[ "$jira_work_types_value" == '["Stage","Epic","Feature","Subfeature","Bug","Chore"]' ]] || errors+=("jira.required-work-types must contain Stage, Epic, Feature, Subfeature, Bug, and Chore in order")
       [[ "$jira_parent_field_value" == "parent" ]] || errors+=("jira.native-parent-field must be parent")
       [[ "$jira_child_link_value" == "Child" ]] || errors+=("jira.child-link-type must be Child")
     elif [[ "$tracker_provider_value" == linear ]]; then
@@ -340,7 +340,7 @@ else
     if ! acli jira workitem search --jql "$jira_status_query" --count >/dev/null 2>&1; then
       errors+=("Jira canonical Status values are missing or inaccessible")
     fi
-    jira_work_type_query="project = $jira_project_value AND issuetype in (\"Stage\", \"Epic\", \"Feature\", \"Subfeature\", \"Bug\")"
+    jira_work_type_query="project = $jira_project_value AND issuetype in (\"Stage\", \"Epic\", \"Feature\", \"Subfeature\", \"Bug\", \"Chore\")"
     if ! acli jira workitem search --jql "$jira_work_type_query" --count >/dev/null 2>&1; then
       errors+=("Jira Clowder work types are missing or inaccessible")
     fi

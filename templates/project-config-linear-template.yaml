@@ -15,6 +15,11 @@ linear:
     max-depth: 3
   phase-label-group: Clowder Lifecycle Phase
   type-label-group: Clowder Work Type
+  type-labels:
+    Feature: Clowder Feature
+    Subfeature: Clowder Subfeature
+    Bug: Clowder Bug
+    Chore: Clowder Chore
   required-statuses:
   - To Do
   - Product Manager
