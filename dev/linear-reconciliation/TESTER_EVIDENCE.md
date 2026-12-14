@@ -429,3 +429,50 @@ La ruta CLI `check-delivery.sh` puede aceptar evidencia histórica no verificada
 ### NEXT_GATE
 
 Developer debe corregir el P1 y agregar una regresión CLI que rechace un receipt histórico con PR abierto o comentario no publicado. Luego Tester repite este foco y Reviewer evalúa el mismo head.
+
+## Auditoría independiente D4-08, dos PR parciales y uno completo
+
+| Campo | Valor |
+| --- | --- |
+| STATUS | D4-08 aceptado sobre `4a553105065fe1405cdf547ba8910f27d8de2928`. |
+| SOURCES | `TEST_PLAN.md` D4-08, `TECHNICAL_DESIGN.md`, `scripts/reconcile-delivery.mjs`, `scripts/delivery-scope.mjs` y `dev/tests/fixtures/linear-service.mjs`. |
+| OUTPUTS | Harness temporal local basado en `serviceState`, `fakeTool`, `LinearAdapter` y `reconcileDelivery`. No se modificó código de producto ni fixtures versionados. |
+| ENTORNO | Repositorio Git temporal con Linear falso y GitHub falso. Sin `.env`, OAuth, servicios reales ni escrituras remotas. |
+
+### EVIDENCE
+
+El harness creó una Feature `TEAM-1`, una Subfeature `TEAM-2` y un Bug `TEAM-3`, y ejecutó tres reconciliaciones contra el mismo estado del adaptador:
+
+1. `delivery-one`, modo `partial`, PR 101, head revisado `aaaa…`, head final `bbbb…`, incluidos `TEAM-3`, aplazados `TEAM-1` y `TEAM-2`. El resultado dejó la Feature en `To Do` y abierta.
+2. `delivery-two`, modo `partial`, PR 102, head revisado `cccc…`, head final `dddd…`, incluidos `TEAM-2` y `TEAM-3`, aplazado `TEAM-1`. El receipt histórico de `delivery-one` verificó `TEAM-3`, la Feature siguió en `To Do` y abierta.
+3. `delivery-three`, modo `complete`, PR 103, head revisado `eeee…`, head final `ffff…`, incluidos `TEAM-1`, `TEAM-2` y `TEAM-3`. Los receipts históricos de `delivery-two` verificaron las hojas y la Feature pasó a `Done` con fase `Complete`.
+
+El harness comprobó que los tres `deliveryId`, heads revisados, heads finales y URLs de PR fueran distintos. También comprobó las inclusiones de cada receipt y que el cierre de la Feature ocurriera únicamente en la tercera entrega. La secuencia produjo tres escrituras `save_issue`, una por cada tarjeta cerrada en el conjunto acumulado.
+
+Salida observable resumida:
+
+```text
+delivery-one  partial   rootClosed=false  rootStatus=To Do  transitions=[TEAM-3]
+delivery-two  partial   rootClosed=false  rootStatus=To Do  transitions=[TEAM-3,TEAM-2]
+delivery-three complete  rootClosed=true   rootStatus=Done  transitions=[TEAM-3,TEAM-2,TEAM-1]
+deliveryIds=[delivery-one,delivery-two,delivery-three]
+inclusions=[[TEAM-3],[TEAM-2,TEAM-3],[TEAM-1,TEAM-2,TEAM-3]]
+finalFeature=Done, finalPhase=Complete
+```
+
+### DECISIONS
+
+- D4-08 queda aceptado con dos entregas parciales y una completa, incluyendo receipts históricos, heads y PRs distintos.
+- La limitación de no ejecutar Linear live permanece documentada y no afecta esta comprobación del contrato local.
+
+### RISKS
+
+- No se observan bloqueantes en la secuencia multi-entrega local.
+
+### QUESTIONS
+
+- Ninguna.
+
+### NEXT_GATE
+
+Reviewer puede cerrar el foco D4-08 y el Orchestrator puede completar la auditoría del objetivo.
