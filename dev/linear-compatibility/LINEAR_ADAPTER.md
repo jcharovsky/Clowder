@@ -95,6 +95,17 @@ Managed creation requires the configured human assignee, native priority `1` thr
 
 Priority decisions are versioned in the request and receipt as `priority-decision: {source, reason}`. The owning Clowder role asks for a priority in interactive work, or chooses `source: inferred` with an observable reason in autonomous work. The adapter records that decision and uses priority `3` only when an inferred create intentionally omits a value. `source: inherited` is explicit, reads the immediate native parent, and copies its active human assignee and priority. The adapter rejects an inheritance mismatch instead of silently overriding the caller. An explicit assignee edit must resolve to an active, non-guest human member of the configured team. A metadata-only edit omits unchanged assignee fields, preserving the existing assignment and creation recovery marker.
 
+## Brief content and evidence
+
+The `previewContent(issueId, content, expected)` seam composes the Use Linear sections `# Requirements`, `# Implementation`, `## Non-Code Changes`, and `# Documents` without replacing unrelated top-level content. Requirement checklists retain their supplied evidence state, and existing labels, summary, parent, and Resources are carried into the snapshot-bound plan. `applyContent(plan, options)` converts that plan into the ordinary verified `edit` transaction. The [`linear-content-request.schema.json`](../../schemas/linear-content-request.schema.json) contract is available through `scripts/tracker-mutate.sh --preview` for a read-only plan. An application can pass the serialized plan back in `plan` to preserve the same digest during recovery:
+
+```sh
+scripts/tracker-mutate.sh --repo /path/to/product \
+  --request /external/content-request.json --preview --json
+```
+
+Commits are accepted only when the full hash resolves to a real local commit and the first line of `%B` is non-empty. A commit Resource uses that exact first line and a complete public-origin commit URL. Publication is verified conservatively through `refs/remotes/origin/*`; a local commit without that ref remains pending evidence and is not added as a Resource. Versioned documents are checked with `git ls-tree` at the referenced revision, appear as links under `Documents`, and never become native Resources. A supplied local URL, unversioned path, symlink, missing path, or non-public origin remains an explicit pending item. Direct Resource links are additive, deduplicated by URL, and conflicting titles block the plan.
+
 Player-owned mutations require the source owner as actor. Only the Orchestrator dispatches a queued issue or updates its phase. Queued metadata and hierarchy edits accept the Orchestrator, Product Manager, or Architect. Administrative edits to `Done` require the Orchestrator. `Done` cannot transition, and player-owned issues cannot return to `To Do`.
 
 Run writes through the provider-neutral dispatcher:

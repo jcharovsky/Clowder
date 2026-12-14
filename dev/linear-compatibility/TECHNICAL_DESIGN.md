@@ -11,7 +11,7 @@
 
 A consumer selects exactly one provider and contains only its provider configuration section. Jira retains its working ACLI contract, native Stage Parent, and linked Child decomposition. There are no existing consumers requiring migration or cross-provider synchronization.
 
-Linear uses an existing project as the planning scope and one configured team. A project milestone is the native Epic grouping. Features are top-level issues in that project and milestone. Subfeatures have a Feature parent, and Bugs have a Subfeature parent. All ancestors share the configured team, project, and milestone. Stage and Epic are not fabricated issue types.
+Linear uses an existing project as the planning scope and one configured team. A project milestone is the native Epic grouping. Features are top-level issues in that project and milestone. Subfeatures may nest under Features or other Subfeatures up to `hierarchy.max-depth`, and Bugs are leaves under their owning Feature or Subfeature. All ancestors share the configured team, project, and milestone when a milestone is present. Stage and Epic are not fabricated issue types.
 
 Every executable issue has one canonical Status and exactly one canonical Lifecycle Phase. The statuses are `To Do`, `Product Manager`, `Architect`, `Developer`, `Tester`, `Reviewer`, and `Done`. The five player states imply exactly one Active Owner. `To Do` is the unowned queue and `Done` is terminal. Default Linear `Todo` does not satisfy `To Do`.
 
@@ -32,7 +32,7 @@ Doctor validates schemas and local readiness. Offline mode skips remote metadata
 - `linear-mcp.mjs` owns deterministic short-lived Codex app-server calls to the authenticated official server. Its exact protocol and limits are recorded in [MCP_BRIDGE.md](MCP_BRIDGE.md).
 - `LinearAdapter({repo, config, callTool})` owns metadata discovery, normalized issue reads/search, ancestry, strict issue mutations, idempotence, and closure. Its exact public contracts are recorded in [LINEAR_ADAPTER.md](LINEAR_ADAPTER.md).
 - `LinearPlanningAdapter({repo, config, callTool})` owns Product Manager milestone create/edit transactions. Its typed public contract is recorded in [LINEAR_PLANNING.md](LINEAR_PLANNING.md).
-- `linear-write.mjs` reads a safe external request and selects the strict issue or planning contract by request kind.
+- `linear-write.mjs` reads a safe external request and selects the strict issue, content, or planning contract by request kind. Content preview is read-only, and content application can consume a serialized snapshot-bound plan for recovery.
 - `linear-health.mjs` validates endpoint and read-only metadata through the same public adapter.
 - Feature setup, recovery, gates, and PR preparation consume provider-qualified identities and native scope bindings.
 
@@ -40,7 +40,7 @@ Doctor validates schemas and local readiness. Offline mode skips remote metadata
 
 ## Transaction, evidence, and recovery
 
-Strict operation-specific schemas define Linear issue `create`, `edit`, `relationship`, `transition`, and `comment` requests. Jira retains its existing `create`, `edit`, `relationship`, and `transition` operations with durable mutation comments. Typed planning schemas permit only PM milestone `create` and `edit`. Requests bind stable mutation ID, actor, expected snapshot, exact target snapshot, reason, evidence, and next action. The full canonical request supplies the SHA-256 digest.
+Strict operation-specific schemas define Linear issue `create`, `edit`, `relationship`, `transition`, and `comment` requests. The content request schema provides read-only preview and snapshot-bound application of the brief card sections. Jira retains its existing `create`, `edit`, `relationship`, and `transition` operations with durable mutation comments. Typed planning schemas permit only PM milestone `create` and `edit`. Requests bind stable mutation ID, actor, expected snapshot, exact target snapshot, reason, evidence, and next action. The full canonical request supplies the SHA-256 digest.
 
 Issue mutations record durable intent/completion comments. Milestone planning mutations preserve a reserved description log with digest-bound intent/completion records. User content may mention ordinary environment names. Durable marker lines are reserved. Receipts retain content hashes, identities, scope, authority, reason, evidence, record IDs or hashes, and result mode.
 
@@ -62,6 +62,6 @@ Tests run at CLI, schema, public adapter, and process boundaries. The stateful p
 
 The opt-in live charter requires an onboarded explicitly disposable project, external evidence directory, official authenticated MCP, exact canonical states, dedicated label groups, and a Canceled cleanup state. It exercises planning, hierarchy, all five player handoffs, comments, parent replacement, and verified cancellation cleanup. Live Feature closure requires a merged approved PR and is verified separately with deterministic GitHub fixtures in this local-only work scope.
 
-The authenticated account currently lacks the seven canonical states. Its default states permit protocol-shape discovery, but a full canonical live workflow remains blocked on external manual configuration. The disposable probe project is Completed, its issue is Canceled, and probe groups are retired. The project, milestone, issue, and comment remain residue because deletion is not exposed. No production setup is invented to bypass this prerequisite. No UI work, push, merge, or deployment is part of this implementation.
+The authenticated account currently lacks the seven canonical states. Its default states permit protocol-shape discovery, but a full canonical live workflow remains blocked on external manual configuration. The disposable probe project is Completed, its issue is Canceled, and probe groups are retired. The project, milestone, issue, and comment remain residue because deletion is not exposed. No production setup is invented to bypass this prerequisite. Content evidence remains conservative: commits require a real local Git object, the exact first message line, a public origin, and an origin remote-tracking ref before becoming Resources. Versioned documents are rendered in `Documents`; local or unverified URLs remain explicit pending evidence. No UI work, push, merge, or deployment is part of this implementation.
 
 Rollback is a scoped Git revert followed by the Jira and neutral regression gates. It does not mutate remote tracker data. The experimental app-server protocol requires fresh bridge and authenticated smoke verification after Codex upgrades.

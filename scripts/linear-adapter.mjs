@@ -21,6 +21,46 @@ const publicID = value => typeof value === 'string' && /^[A-Z][A-Z0-9]*-[0-9]+$/
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const absoluteHttpURL = value => typeof value === 'string' && /^https?:\/\/[^\s]+$/i.test(value);
+const commitHash = value => typeof value === 'string' && /^[0-9a-f]{40}$/i.test(value);
+const localHost = hostname => ['localhost','127.0.0.1','::1'].includes(hostname.toLowerCase())||hostname.toLowerCase().endsWith('.local');
+const publishedURL = value => {
+  if(!absoluteHttpURL(value))return null;
+  const parsed=new URL(value);if(localHost(parsed.hostname))return null;
+  return `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(/\/+$/,'').replace(/\.git$/,'')}`;
+};
+const repositoryURL = value => {
+  const remote=value.trim();
+  if(/^https?:\/\//i.test(remote))return publishedURL(remote);
+  if(/^git@[^:]+:.+$/i.test(remote))return publishedURL(`https://${remote.slice(4).replace(/^\/+/,'')}`);
+  if(/^ssh:\/\//i.test(remote)) {
+    try {const parsed=new URL(remote);return publishedURL(`https://${parsed.hostname}${parsed.pathname}`);}catch {return null;}
+  }
+  return null;
+};
+function listLine(value,checked=false) {
+  const text=typeof value==='string'?value.trim():String(value?.text??'').trim();check(text,'content list item cannot be empty');
+  const done=typeof value==='object'&&value!==null&&value.done===true||checked;
+  const evidence=typeof value==='object'&&value!==null&&value.evidence?` (Evidence: ${String(value.evidence).trim()})`:'';
+  const line=`- [${done?'x':' '}] ${text}${evidence}`;return /[.!?:)]$/.test(line)?line:`${line}.`;
+}
+function plainList(value) {
+  const items=Array.isArray(value)?value:[value];return items.filter(item=>item!==undefined&&item!==null&&String(typeof item==='string'?item:item.text??'').trim()).map(item=>{
+    const text=typeof item==='string'?item.trim():String(item.text??'').trim();check(text,'content list item cannot be empty');const line=`- ${text}`;return /[.!?:)]$/.test(line)?line:`${line}.`;
+  });
+}
+function headingRange(lines,heading) {
+  const start=lines.findIndex(line=>line===heading);if(start<0)return null;const level=(heading.match(/^#+/)??[''])[0].length;let end=lines.length;
+  for(let i=start+1;i<lines.length;i++){const match=/^(#+)\s/.exec(lines[i]);if(match&&match[1].length<=level){end=i;break;}}
+  return {start,end};
+}
+function upsertSection(description,heading,body) {
+  const lines=description.split('\n'),range=headingRange(lines,heading),content=[heading,...body];
+  if(range)return [...lines.slice(0,range.start),...content,...lines.slice(range.end)].join('\n').replace(/\n{3,}/g,'\n\n').trim();
+  return `${description.trim()}\n\n${content.join('\n')}`.trim();
+}
+function sectionBody(description,heading) {
+  const lines=description.split('\n'),range=headingRange(lines,heading);return range?lines.slice(range.start+1,range.end):null;
+}
 const equal = (a,b) => canonical(a) === canonical(b);
 function check(ok,message) { if(!ok) throw new Error(message); }
 function canonical(value) {
@@ -298,6 +338,98 @@ export class LinearAdapter {
     const opts=object(actorOrOptions)?actorOrOptions:{...options,actor:actorOrOptions,evidence};
     const receiptPath=opts.receiptPath;check(typeof receiptPath==='string'&&receiptPath,'metadata application requires an external receipt path');
     const request={'schema-version':1,kind:'clowder-linear-mutation',provider:'linear','mutation-id':opts.mutationId??`metadata-${plan.issue.id}-${plan.digest.slice(0,12)}`,operation:'edit',actor:opts.actor, 'item-reference':plan.issue.id,expected:plan.expected,target:plan.target,reason:opts.reason??'Apply verified Linear metadata plan.',evidence:opts.evidence??['metadata-preview'],'next-action':opts.nextAction??'Verify the metadata receipt.',...(opts.priorityDecision?{'priority-decision':opts.priorityDecision}: {})};
+    return this.mutate(request,{receiptPath});
+  }
+  async gitOutput(args,{optional=false,trim=true}={}) {
+    try {
+      const result=await this.runCommand('git',['-C',this.repo,...args],{cwd:this.repo,maxBuffer:1048576});
+      check(result&&typeof result.stdout==='string','malformed git response');return trim?result.stdout.trim():result.stdout;
+    } catch(error) {
+      if(optional)return null;throw new Error(`git evidence verification failed: ${error.message}`);
+    }
+  }
+  async verifyCommitEvidence(revision) {
+    const requested=revision??await this.gitOutput(['rev-parse','HEAD']);
+    check(commitHash(requested),'commit evidence requires a full 40-character hash');
+    const resolved=await this.gitOutput(['rev-parse','--verify',`${requested}^{commit}`]);
+    check(commitHash(resolved)&&resolved.toLowerCase()===requested.toLowerCase(),'commit evidence does not resolve to the requested commit');
+    const message=await this.gitOutput(['show','-s','--format=%B',resolved],{trim:false}),title=message.replace(/\r/g,'').split('\n')[0];check(title,'commit evidence has no title');
+    const remote=await this.gitOutput(['remote','get-url','origin'],{optional:true}),repository=remote?repositoryURL(remote):null;
+    const remoteRefs=repository?await this.gitOutput(['for-each-ref','--format=%(refname)','--contains',resolved,'refs/remotes/origin'],{optional:true}):null;
+    const published=Boolean(repository&&remoteRefs);
+    const pending=published?null:(repository?'commit is not present in a local remote-tracking ref, publish it before applying this Resource.':remote?'origin is not a public HTTP repository URL, publish the repository before applying this Resource.':'origin is not configured, publish the repository before applying this Resource.');
+    return {revision:resolved,title,url:repository?`${repository}/commit/${resolved}`:null,verified:true,published,pending};
+  }
+  async verifyDocumentEvidence(document) {
+    check(object(document)&&typeof document.title==='string'&&document.title.trim(),'document evidence requires a title');
+    const title=document.title.trim();
+    if(document.url!==undefined) {
+      const url=publishedURL(document.url);return {title,url:null,verified:false,published:false,pending:url?'document URLs require repository revision evidence before they can be verified.':'document URL is local or not a public HTTP URL, publish the document before applying this Resource.',resourceEligible:false};
+    }
+    check(typeof document.path==='string'&&document.path.trim(),'document evidence requires a repository path or URL');
+    const relative=path.posix.normalize(document.path.trim());check(relative!=='.'&&!relative.startsWith('../')&&!relative.startsWith('/')&&!relative.includes('\0'),'document path must remain inside the repository');
+    const absolute=path.resolve(this.repo,relative),relativeOS=path.relative(this.repo,absolute);check(relativeOS&&!relativeOS.startsWith(`..${path.sep}`)&&!path.isAbsolute(relativeOS),'document path escapes the repository');
+    check(!relative.split('/').some(part=>part==='.env'||part.startsWith('.env.')),'document path cannot reference sensitive files');
+    const commit=await this.verifyCommitEvidence(document.revision??null);
+    const tree=await this.gitOutput(['ls-tree','-z',commit.revision,'--',relative],{trim:false}),entries=tree.split('\0').filter(Boolean);
+    check(entries.length===1&&/^(100644|100755) blob [0-9a-f]{40}\t/.test(entries[0])&&entries[0].endsWith(`\t${relative}`),'document path is not a regular file in the referenced commit');
+    const url=commit.url?`${commit.url.replace(`/commit/${commit.revision}`,'')}/blob/${commit.revision}/${relative.split('/').map(encodeURIComponent).join('/')}`:null;
+    return {title,url,verified:Boolean(url&&commit.published),published:commit.published,pending:commit.published?null:(commit.pending??'publish the document revision before applying this Resource.'),revision:commit.revision,path:relative,resourceEligible:false};
+  }
+  async composeContent(description,desired,documents) {
+    let result=description;
+    if(Object.hasOwn(desired,'requirements'))result=upsertSection(result,'# Requirements',(desired.requirements??[]).map(value=>listLine(value)));
+    if(Object.hasOwn(desired,'implementation')) {
+      const preservedNonCode=Object.hasOwn(desired,'non-code-changes')||Object.hasOwn(desired,'nonCodeChanges')?null:sectionBody(result,'## Non-Code Changes');
+      const body=Array.isArray(desired.implementation)?desired.implementation.flatMap(value=>String(value).split('\n').map(line=>line.trim()).filter(Boolean)):String(desired.implementation??'').trim().split('\n').map(line=>line.trim()).filter(Boolean);
+      result=upsertSection(result,'# Implementation',[...(body.length?body:['- No implementation details supplied.']),...(preservedNonCode?['## Non-Code Changes',...preservedNonCode]:[])]);
+    }
+    const nonCode=desired['non-code-changes']??desired.nonCodeChanges;
+    if(nonCode!==undefined)result=upsertSection(result,'## Non-Code Changes',plainList(nonCode));
+    if(Object.hasOwn(desired,'documents')) {
+      const lines=documents.filter(item=>item.published&&item.url).map(item=>`- [${item.title}](${item.url}).`);
+      lines.push(...documents.filter(item=>!item.published).map(item=>`- Pending publication: ${item.title}, ${item.pending??'publish the source before applying this Resource.'}`));
+      result=upsertSection(result,'# Documents',lines.length?lines:['- No documents supplied.']);
+    }
+    check(!reservedLinearMarker(result),'reserved marker in composed content');return result;
+  }
+  async validateContentRequest(request) {
+    await validateSchema('linear-content-request',request);return true;
+  }
+  async previewContent(issueId,desired={},expected) {
+    check(object(desired),'content preview requires an object');
+    const current=await this.readItem(issueId),source=stateOf(current);
+    if(expected!==undefined&&expected!==null)check(equal(source,stateOf(expected)),'stale content preview source snapshot');
+    const documentEvidence=[];
+    if(desired.documents!==undefined)for(const document of desired.documents)documentEvidence.push(await this.verifyDocumentEvidence(document));
+    const commitEvidence=[];
+    if(desired.commits!==undefined)for(const commit of desired.commits)if(commit.relevant!==false)commitEvidence.push(await this.verifyCommitEvidence(commit.revision));
+    const additions=commitEvidence.filter(item=>item.published&&item.url).map(({title,url})=>({title,url}));
+    const merged=[...(source.resources??[])];
+    for(const resource of additions) {
+      const existing=merged.find(candidate=>candidate.url===resource.url);
+      if(existing)check(existing.title===resource.title,'Resource URL already exists with a different title');else merged.push(resource);
+    }
+    const target={...source,description:await this.composeContent(source.description,desired,documentEvidence),resources:merged};
+    this.validateState(target);
+    const evidence={documents:documentEvidence,commits:commitEvidence},pending=[...documentEvidence,...commitEvidence].filter(item=>!item.published);
+    const changes={description:{from:source.description,to:target.description},resources:{from:source.resources??[],to:merged}};
+    return {version:1,kind:'clowder-linear-content-plan',issue:{id:current.id,identifier:current.identifier},expected:source,target,changes,preserved:{labels:source.labels,parent:source.parent,summary:source.summary,resources:source.resources??[]},evidence,pending,digest:requestDigest({operation:'edit',item:current.id,expected:source,target})};
+  }
+  async validateContentPlan(plan,expected) {
+    check(object(plan)&&plan.version===1&&plan.kind==='clowder-linear-content-plan'&&object(plan.issue)&&typeof plan.issue.id==='string'&&object(plan.expected)&&object(plan.target),'invalid content plan');
+    if(!this.scope)await this.discoverScope();
+    this.validateState(plan.expected,{source:true});this.validateState(plan.target);
+    check(plan.digest===requestDigest({operation:'edit',item:plan.issue.id,expected:plan.expected,target:plan.target}),'content plan digest mismatch');
+    if(expected!==undefined)check(equal(plan.expected,stateOf(expected)),'content request expected snapshot differs from plan');
+    return plan;
+  }
+  async applyContent(plan,actorOrOptions,evidence,options={}) {
+    await this.validateContentPlan(plan);
+    const opts=object(actorOrOptions)?actorOrOptions:{...options,actor:actorOrOptions,evidence};
+    const receiptPath=opts.receiptPath;check(typeof receiptPath==='string'&&receiptPath,'content application requires an external receipt path');
+    const pending=(plan.pending??[]).map(item=>`pending-publication:${item.title}:${item.pending??'publish source before applying Resource'}`);
+    const request={'schema-version':1,kind:'clowder-linear-mutation',provider:'linear','mutation-id':opts.mutationId??`content-${plan.issue.id}-${plan.digest.slice(0,12)}`,operation:'edit',actor:opts.actor,'item-reference':plan.issue.id,expected:plan.expected,target:plan.target,reason:opts.reason??'Apply verified Use Linear content plan.',evidence:[...(opts.evidence??['content-preview']),...pending],'next-action':opts.nextAction??'Verify the content and Resource receipt.'};
     return this.mutate(request,{receiptPath});
   }
   async mutate(request,{receiptPath}={}) {
