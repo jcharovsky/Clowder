@@ -335,3 +335,25 @@ Tester debe repetir el foco F4 y confirmar D-005 y el guard directo contra un he
 ### NEXT_GATE
 
 Reviewer puede evaluar el head `1fb3bd0`, sujeto a la validación completa del Orchestrator y a la documentación de la limitación live.
+
+## Retest independiente de los hallazgos de Spec
+
+| Campo | Valor |
+| --- | --- |
+| STATUS | R1 y R2 aceptados focalmente en `624aec5416fcf1e0e85cfff12cda7c9b66c1363f`. |
+| SOURCES | `REVIEW.md`, `PLAN.md`, `TECHNICAL_DESIGN.md`, `TEST_PLAN.md`, `CONTEXT.md`, `JIRA_RULES.md`, `scripts/linear-adapter.mjs`, `scripts/check-feature.sh` y el commit probado. |
+| OUTPUTS | Retest independiente documentado en este archivo. No se modificaron archivos de producto, fixtures ni tests existentes. |
+| EVIDENCE | Fixtures locales con `fakeTool`, harness independiente en memoria y comandos focales. No se usaron `.env`, OAuth, servicios live, APIs remotas ni Jira. |
+| DECISIONS | R1 y R2 pasan el foco solicitado. No se emite una aceptación live. |
+| ASSUMPTIONS | La suite completa, ejecutada por el Orchestrator, cubre las regresiones restantes fuera de este retest focal. |
+| RISKS | La prueba live sigue pendiente de un proyecto Linear descartable autorizado con estados y grupos canónicos. |
+| QUESTIONS | Ninguna para este retest. |
+| NEXT_GATE | Reviewer puede repetir la revisión sobre `624aec5`, sujeto a la validación completa del Orchestrator y a la limitación live documentada. |
+
+### EVIDENCE
+
+- `CLOWDER_LINEAR_LIVE=0 node --test dev/tests/linear-delivery-scope.test.mjs dev/tests/linear-delivery-reconciliation.test.mjs dev/tests/linear-closure.test.mjs dev/tests/linear-content.test.mjs dev/tests/linear-reconciliation.test.mjs`: 65 pasaron, 0 fallaron, 0 omitidos.
+- `CLOWDER_LINEAR_LIVE=0 node --test dev/tests/linear-adapter.test.mjs dev/tests/linear-integration.test.mjs`: 56 pasaron, 0 fallaron, incluyendo el gate Ready for Merge que exige migración de `linear.user` y `DELIVERY_SCOPE.json` cuando falta cualquiera de los dos.
+- El foco de entrega directa pasó 8 de 8. Las variantes de descendiente aplazado y omitido fueron rechazadas antes de cualquier `save_issue` o `save_comment`, y la prueba de child directo sin PR mergeado conservó el estado `Reviewer`.
+- El harness independiente agregó un descendiente en estado `Reviewer` y llamó al guard común `validateDeliveredDescendants` con scope completo. Rechazó `unfinished or invalid native descendant` y registró cero escrituras del proveedor.
+- `git diff --check` y los checks focales de sintaxis pasaron. Las mutaciones del proveedor quedaron confinadas a fixtures locales.
