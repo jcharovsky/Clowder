@@ -358,6 +358,39 @@ Reviewer puede evaluar el head `1fb3bd0`, sujeto a la validación completa del O
 - El harness independiente agregó un descendiente en estado `Reviewer` y llamó al guard común `validateDeliveredDescendants` con scope completo. Rechazó `unfinished or invalid native descendant` y registró cero escrituras del proveedor.
 - `git diff --check` y los checks focales de sintaxis pasaron. Las mutaciones del proveedor quedaron confinadas a fixtures locales.
 
+## Retest independiente del gate CLI de receipts históricos
+
+| Campo | Valor |
+| --- | --- |
+| STATUS | P1 del gate CLI aceptado en `4a553105065fe1405cdf547ba8910f27d8de2928`. |
+| SOURCES | `REVIEW.md`, `PLAN.md`, `TECHNICAL_DESIGN.md`, `TEST_PLAN.md`, `scripts/delivery-scope.mjs`, `scripts/check-delivery.sh`, `scripts/merge-proof.mjs` y el head probado. |
+| OUTPUTS | Retest documentado en este archivo. No se modificó código de producto ni fixtures versionados. |
+| ENTORNO | Fixture CLI con `gh` falso local. Sin `.env`, OAuth, servicios reales, Linear live, GitHub live, Jira ni escrituras remotas. |
+
+### EVIDENCE
+
+- `CLOWDER_LINEAR_LIVE=0 node --test --test-name-pattern='Linear setup, recovery and gates' dev/tests/linear-integration.test.mjs`: 1 pasó, 0 fallaron en 40.99 s. La prueba invocó el CLI real `check-delivery.sh` dos veces, rechazó un PR `OPEN` antes de aceptar el mismo receipt con PR `MERGED`, y comprobó el binding de comentario, repositorio, head y commit mediante un ejecutable `gh` fixture.
+- `node --check scripts/delivery-scope.mjs && node --check scripts/merge-proof.mjs && git diff --check`: pasaron.
+- La regresión independiente de `verifyGitHubMergeEvidence` rechazó un comentario de otro repositorio con `published receipt comment does not belong to the merge pull request` y registró cero llamadas al proveedor.
+- El foco anterior de reconciliación permanece verde en el head de código: 14 pruebas de scope y reconciliación, y 79 pruebas de adaptador y cierre pasaron antes de este retest.
+
+### DECISIONS
+
+- El P1 sobre receipts históricos no verificados por la ruta CLI queda cerrado. El CLI carga el repositorio, configuración y `runCommand`, y reutiliza el verificador GitHub existente cuando se ejecuta con `--repo`.
+- No se realizó una prueba live. La evidencia usa únicamente un fixture local y no constituye aprobación de un proyecto real.
+
+### RISKS
+
+- La prueba live de Linear continúa pendiente de un proyecto descartable autorizado con estados canónicos. El cambio verificado aquí no depende de ese prerrequisito.
+
+### QUESTIONS
+
+- Ninguna para este retest.
+
+### NEXT_GATE
+
+Reviewer puede repetir el foco R3 sobre `4a55310`, sujeto a la suite completa del Orchestrator y a la limitación live documentada.
+
 ## Retest independiente de la remediación multi-entrega
 
 | Campo | Valor |
