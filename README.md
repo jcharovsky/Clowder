@@ -37,6 +37,7 @@ scripts/onboard.sh \
   --repo /absolute/path/to/product \
   --name "Product Name" \
   --jira-project ABC \
+  --jira-user ACCOUNT_ID \
   --base-branch main
 ```
 
@@ -85,6 +86,7 @@ Create or configure the Jira project and board manually with these exact Clowder
 - **Linked work-item relation:** `Child`, with reciprocal labels `is parent of` and `is child of`.
 - **Linked hierarchy:** Epic → Feature → Subfeature → Bug. Each child has at most 1 linked parent. A Bug belongs to a Subfeature.
 - **Lifecycle Phase field:** Jira's native `Labels` field. It must be visible and editable. Clowder uses exactly 1 label per card and does not require a custom Lifecycle Phase field. For example, Development uses `Development`, while Ready for Development uses `Ready-for-Development`.
+- **Managed assignee:** `.clowder/project.yaml` stores the stable human Jira account ID under `jira.user`. New managed cards require this value and receive it through ACLI's `--assignee` option. Existing cards and recovery records remain readable without it.
 - **Permissions:** the connected Jira identity can browse the project, search, create, edit, link, transition, and comment on work items, including editing Parent and Labels.
 
 The **board name and Jira project key must match** `.clowder/project.yaml`. Clowder operates on **Jira Status rather than board columns**. Jira maps every Status to its same-named column. Additional Jira views do not affect Clowder.
@@ -97,6 +99,8 @@ scripts/doctor.sh --repo /absolute/path/to/product
 ```
 
 Doctor validates the configured contract, live Jira project access, canonical Statuses, work types, and Labels access. Board-column mappings and Status Categories remain Jira-managed configuration and must match the checklist above.
+
+Live Jira assignee eligibility uses the official read-only REST endpoint. Configure `jira.rest-base-url` or provide `CLOWDER_JIRA_REST_BASE_URL`, and provide the externally managed `CLOWDER_JIRA_REST_AUTHORIZATION` value for the request. Clowder does not read `.env`, store credentials, or use REST for Jira writes. Missing or ambiguous eligibility blocks new managed card creation.
 
 Project, Feature, and handoff documents are evaluated through the Ajv version pinned in `package-lock.json`.
 

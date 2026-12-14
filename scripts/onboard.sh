@@ -8,6 +8,7 @@ source "$SCRIPT_DIR/lib.sh"
 repo_path="${PWD}"
 project_name=""
 jira_key="ABC"
+jira_user=""
 jira_option=false
 provider="jira"
 linear_project=""
@@ -16,7 +17,7 @@ base_branch="main"
 
 usage() {
   cat <<'EOF'
-Usage: onboard.sh [--repo PATH] [--name NAME] [--provider jira|linear] [--jira-project KEY] [--linear-project NAME] [--linear-team NAME] [--base-branch BRANCH]
+Usage: onboard.sh [--repo PATH] [--name NAME] [--provider jira|linear] [--jira-project KEY] [--jira-user ACCOUNT_ID] [--linear-project NAME] [--linear-team NAME] [--base-branch BRANCH]
 
 Create missing Clowder project files without overwriting existing product files.
 EOF
@@ -28,6 +29,7 @@ while (($# > 0)); do
     --name) project_name=${2:?missing value for --name}; shift 2 ;;
     --provider) provider=${2:?missing value for --provider}; shift 2 ;;
     --jira-project) jira_option=true; jira_key=${2:?missing value for --jira-project}; shift 2 ;;
+    --jira-user) jira_user=${2:?missing value for --jira-user}; shift 2 ;;
     --linear-project) linear_project=${2:?missing value for --linear-project}; shift 2 ;;
     --linear-team) linear_team=${2:?missing value for --linear-team}; shift 2 ;;
     --base-branch) base_branch=${2:?missing value for --base-branch}; shift 2 ;;
@@ -43,6 +45,7 @@ project_name="${project_name:-$(basename -- "$repo_path")}"
 if [[ "$provider" == jira ]]; then
   [[ -z "$linear_project" && -z "$linear_team" ]] || die "Linear scope options require --provider linear"
   valid_jira_key "${jira_key}-1" || die "invalid Jira project key: $jira_key"
+  [[ -z "$jira_user" || "$jira_user" =~ ^[A-Za-z0-9:_-]{1,255}$ ]] || die "invalid Jira user account ID: $jira_user"
 else
   [[ "$jira_option" == false ]] || die "--jira-project conflicts with --provider linear"
   [[ -n "$linear_project" ]] || die "--linear-project is required with --provider linear"
@@ -75,12 +78,17 @@ if [[ ! -e "$config" ]]; then
   update_yaml_values "$config" project.name "$project_name" git.base-branch "$base_branch"
   if [[ "$provider" == jira ]]; then
     update_yaml_values "$config" jira.project-key "$jira_key"
+    [[ -z "$jira_user" ]] || update_yaml_values "$config" jira.user "$jira_user"
   else
     update_yaml_values "$config" linear.project "$linear_project" linear.team "$linear_team"
   fi
   info "created $config"
 else
   info "preserved existing $config"
+fi
+
+if [[ "$provider" == jira && -n "$jira_user" ]]; then
+  update_yaml_values "$config" jira.user "$jira_user"
 fi
 
 configured_base_branch="$(yaml_scalar "$config" git.base-branch)"

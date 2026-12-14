@@ -60,6 +60,8 @@ else
     project_name_value="$(yaml_scalar "$config" project.name 2>/dev/null || true)"
     jira_project_value="$(yaml_scalar "$config" jira.project-key 2>/dev/null || true)"
     jira_integration_value="$(yaml_scalar "$config" jira.integration 2>/dev/null || true)"
+    jira_user_value="$(yaml_scalar "$config" jira.user 2>/dev/null || true)"
+    jira_rest_base_url_value="$(yaml_scalar "$config" jira.rest-base-url 2>/dev/null || true)"
     jira_board_value="$(yaml_scalar "$config" jira.board-name 2>/dev/null || true)"
     jira_status_field_value="$(yaml_scalar "$config" jira.status-field 2>/dev/null || true)"
     jira_lifecycle_field_value="$(yaml_scalar "$config" jira.lifecycle-phase-field 2>/dev/null || true)"
@@ -83,6 +85,12 @@ else
     [[ -n "$project_name_value" && "$project_name_value" != *replace-with* ]] || errors+=("project.name is still a placeholder")
     if [[ "$tracker_provider_value" == jira ]]; then
       [[ "$jira_project_value" =~ ^[A-Z][A-Z0-9]+$ ]] || errors+=("jira.project-key is invalid")
+      if [[ -n "$jira_user_value" && ! "$jira_user_value" =~ ^[A-Za-z0-9:_-]{1,255}$ ]]; then
+        errors+=("jira.user is invalid")
+      fi
+      if [[ -n "$jira_rest_base_url_value" && ! "$jira_rest_base_url_value" =~ ^https://[^[:space:]]+$ ]]; then
+        errors+=("jira.rest-base-url must use https")
+      fi
       [[ -n "$jira_board_value" && "$jira_board_value" != *replace-with* ]] || errors+=("jira.board-name is invalid")
       [[ "$jira_status_field_value" == "status" ]] || errors+=("jira.status-field must identify Jira's native status field")
       [[ "$jira_lifecycle_field_value" == "labels" ]] || errors+=("jira.lifecycle-phase-field must identify Jira's native labels field")
@@ -339,6 +347,13 @@ else
     jira_lifecycle_query="project = $jira_project_value AND $jira_lifecycle_field_value is not EMPTY"
     if ! acli jira workitem search --jql "$jira_lifecycle_query" --count >/dev/null 2>&1; then
       errors+=("Jira Lifecycle Phase label field is missing or inaccessible: $jira_lifecycle_field_value")
+    fi
+    if [[ -z "${jira_user_value:-}" ]]; then
+      errors+=("jira.user is required for managed Jira writes; configure an eligible account and rerun Doctor")
+    elif ! assignee_result="$(node "$root/scripts/jira-assignee.mjs" --repo "$repo_path" 2>/dev/null)"; then
+      assignee_status="$(jq -r '.status // "unavailable"' <<<"$assignee_result" 2>/dev/null || printf 'unavailable')"
+      assignee_diagnostic="$(jq -r '.diagnostic // "Jira assignee eligibility could not be verified"' <<<"$assignee_result" 2>/dev/null || printf 'Jira assignee eligibility could not be verified')"
+      errors+=("Jira assignee eligibility ($assignee_status): $assignee_diagnostic")
     fi
   fi
 

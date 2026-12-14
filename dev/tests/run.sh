@@ -145,7 +145,7 @@ mkdir -p "$live_repo"
 git -C "$live_repo" init -b main >/dev/null
 git -C "$live_repo" config user.name 'Clowder Test'
 git -C "$live_repo" config user.email 'clowder-test@example.invalid'
-"$ROOT/scripts/onboard.sh" --repo "$live_repo" --name 'Live Fixture' --jira-project LIVE >/dev/null
+"$ROOT/scripts/onboard.sh" --repo "$live_repo" --name 'Live Fixture' --jira-project LIVE --jira-user 'acct:fixture' >/dev/null
 ruby -r yaml -e '
   file = ARGV.fetch(0)
   data = YAML.safe_load(File.read(file), aliases: true)
@@ -196,7 +196,12 @@ printf '%s\n' \
   'if [[ -n "${CLOWDER_FORCE_STALE_FILE:-}" && "$file" == "$CLOWDER_FORCE_STALE_FILE" ]]; then printf "%064d  %s\\n" 0 "$file"; exit 0; fi' \
   'hash="$(jq -r --arg name "$skill_name" --arg file "$skill_file" '\''.skills[$name].files[$file]'\'' "${CLOWDER_SKILL_LOCK:?}")"' \
   'printf "%s  %s\\n" "$hash" "$file"' > "$probe_bin/shasum"
-chmod +x "$probe_bin/codex" "$probe_bin/supacode" "$probe_bin/acli" "$probe_bin/gh" "$probe_bin/shasum"
+real_node="$(command -v node)"
+printf '%s\n' \
+  '#!/usr/bin/env bash' \
+  'if [[ "${1:-}" == *"/scripts/jira-assignee.mjs" ]]; then printf "%s\\n" '\''{"ok":true,"status":"eligible","accountId":"acct:fixture","digest":"fixture"}'\''; exit 0; fi' \
+  'exec "'$real_node'" "$@"' > "$probe_bin/node"
+chmod +x "$probe_bin/codex" "$probe_bin/supacode" "$probe_bin/acli" "$probe_bin/gh" "$probe_bin/shasum" "$probe_bin/node"
 env PATH="$probe_bin:$PATH" CODEX_HOME="$install_home" CLOWDER_PROBE_LOG="$probe_log" CLOWDER_SKILL_LOCK="$ROOT/skill-lock.json" CLOWDER_UPSTREAM_SKILLS_ROOT="$upstream_skills_root" "$ROOT/scripts/doctor.sh" --repo "$live_repo" >/dev/null
 grep -Fq 'codex doctor --json' "$probe_log" || { printf '%s\n' 'doctor did not probe Codex health' >&2; exit 1; }
 grep -Fq 'acli jira project view --key LIVE --json' "$probe_log" || { printf '%s\n' 'doctor did not probe Jira project access' >&2; exit 1; }
