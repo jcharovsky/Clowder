@@ -30,7 +30,7 @@ export class LinearPlanningAdapter extends LinearAdapter {
  async load(reference){const rows=await this.catalog();check(rows.some(m=>m.id===reference),'milestone outside configured project');const raw=await this.tool('get_milestone',{project:this.scope.project.id,query:reference});check(raw.id===reference,'milestone identity drift');return decode(raw,this.scope);}
  async readMilestone(reference){if(!this.scope)await this.discoverScope();return (await this.load(reference)).state;}
  async mutate(r,{receiptPath}={}){
-  const receipt=await prepareReceipt(this.repo,receiptPath);await validateSchema('linear-planning-request',r);await this.discoverScope();
+  const receipt=await prepareReceipt(this.repo,receiptPath);await validateSchema('linear-planning-request',r);await this.discoverScope();check(this.config.user!==undefined,'Linear configuration needs migration: set linear.user to an active human member before new writes');
   check(r.target.project===this.scope.project.id&&r.target.team===this.scope.team.id&&(!r.expected||(r.expected.project===r.target.project&&r.expected.team===r.target.team)),'planning scope mismatch');
   for(const state of [r.expected,r.target].filter(Boolean)){
    check(!reservedLinearMarker(state.name)&&!reservedLinearMarker(state.description),'reserved planning marker in user content');
