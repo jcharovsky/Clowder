@@ -4,7 +4,9 @@ The Linear adapter uses the authenticated official MCP server through [`linear-m
 
 ## Scope and metadata
 
-One repository selects one Linear project and one team. A project supplies the planning scope, and a project milestone supplies the Epic grouping. Only `Feature`, `Subfeature`, and `Bug` are issue work types. Features have no issue parent, Subfeatures have a Feature parent, and Bugs have a Subfeature parent. Every issue and ancestor must belong to the configured project, team, and the same milestone. `Stage` and `Epic` creation requests are rejected. Project and milestone provisioning are outside the issue mutation interface.
+One repository selects one Linear project and one team. Managed configurations may also select one human `linear.user` UUID, a `milestone-policy` (`optional` or `required`), and a positive `hierarchy.max-depth`. Discovery resolves the configured user through every page of `list_users({team, cursor, limit})`, and accepts only an exact active, non-guest human membership. It never infers this identity from the authenticated MCP account. Historical configurations without `user` remain readable during migration, while new managed requests are strict once the field is present.
+
+A project supplies the planning scope, and a project milestone supplies the Epic grouping when the policy is `required`. Only `Feature`, `Subfeature`, and `Bug` are issue work types. Features have no issue parent, Subfeatures have a Feature parent, and Bugs have a Subfeature parent. Every issue and ancestor must belong to the configured project and team. A null milestone is valid under the explicit optional policy. `Stage` and `Epic` creation requests are rejected. Project and milestone provisioning are outside the issue mutation interface.
 
 Discovery validates the seven canonical Status names and any configured `status-ids` cache. Default Linear states such as `Todo` do not satisfy `To Do`. Lifecycle Phase uses exactly one canonical hyphenated label from the configured phase group. The complete exact label list is in [TRACKER_RULES.md](../../TRACKER_RULES.md#canonical-phase-labels). Work type uses exactly one label from the configured type group. The optional `linear.type-labels` map selects native label names or UUIDs for the three canonical types. Its defaults are:
 
@@ -21,10 +23,12 @@ These distinct names preserve unrelated default `Feature` and `Bug` labels. Disc
 
 The exported `LinearAdapter` accepts `{repo, config, callTool}`. `config` is the Linear section of the consumer project configuration. `callTool(request, options)` defaults to the reviewed MCP bridge and is the injectable external boundary used by the contract tests.
 
-- `discoverScope()` resolves project, team, milestones, canonical `statuses`, `phases`, and `types`, together with the scoped label catalog. It refreshes metadata on every mutation.
-- `readItem(reference)` returns the normalized issue and validates its ancestry. `id` is the UUID, and `identifier` is the public display reference. Either value is accepted as the input reference. Native `parentId` can contain the public identifier or UUID. The adapter resolves each reference against the returned identity, validates its complete bounded ancestry, and emits the verified parent UUID. It does not derive UUIDs from public identifiers.
+- `discoverScope()` resolves project, team, managed user, milestones, canonical `statuses`, `phases`, and `types`, together with the scoped label catalog. It refreshes metadata on every mutation.
+- `readItem(reference)` returns the normalized issue and validates its ancestry. The normalized snapshot includes `assignee`, native `priority` (`1` through `4`), and deduplicated `resources` when the provider returns those fields. `id` is the UUID, and `identifier` is the public display reference. Either value is accepted as the input reference. Native `parentId` can contain the public identifier or UUID. The adapter resolves each reference against the returned identity, validates its complete bounded ancestry, and emits the verified parent UUID. It does not derive UUIDs from public identifiers.
 - `searchItems(query)` drains provider pagination and returns validated normalized issues. Repeated or missing cursors, duplicate records, malformed JSON, tool errors, and unresolved identities fail closed.
 - `mutate(request, {receiptPath})` validates and applies one mutation, then writes a new external receipt.
+- `previewMetadata(issueId, desired, expected)` computes an additive, snapshot-bound metadata plan without a provider write. `desired` may contain `assignee`, `priority`, and `resourcesToAdd`.
+- `applyMetadata(plan, options)` applies that plan through the normal verified `edit` transaction. It requires an actor, evidence, mutation ID, and external receipt path.
 
 The equivalent read commands are:
 
@@ -65,7 +69,10 @@ A create request has a null reference and expected snapshot, and always targets 
     "labels": [
       "00000000-0000-4000-8000-000000000100",
       "00000000-0000-4000-8000-000000000200"
-    ]
+    ],
+    "assignee": "00000000-0000-4000-8000-000000000900",
+    "priority": 3,
+    "resources": []
   },
   "reason": "Approved scope.",
   "evidence": ["docs/features/TEAM-123-outcome/PRD.md"],
@@ -77,12 +84,14 @@ For an existing issue, remove `id` and `identifier` from the `readItem` result t
 
 | Operation | Allowed change |
 | --- | --- |
-| `edit` | `summary` and `description`. |
+| `edit` | `summary`, `description`, `assignee`, `priority`, and additive `resources`. |
 | `relationship` | The single native `parent` UUID. |
 | `transition` | `status`, `lifecycle-phase`, and the corresponding phase label UUID. |
 | `comment` | No snapshot change. A required `body` contains the user comment. |
 
 A transition preserves all unrelated labels through incremental `addLabels` and `removeLabels`. A creation recovery marker is preserved during description edits. Lines beginning with the durable `CLOWDER_LINEAR_CREATION`, `CLOWDER_LINEAR_MUTATION_INTENT`, `CLOWDER_LINEAR_MUTATION_COMPLETION`, `CLOWDER_LINEAR_COMMENT`, or `CLOWDER_LINEAR_PLANNING_LOG` markers are reserved in user content and comment bodies. Ordinary environment names such as `CLOWDER_ROOT` and `CLOWDER_LINEAR_LIVE` are allowed.
+
+Managed creation requires the configured human assignee, native priority `1` through `4`, and a Resources array. A Subfeature's future inheritance policy is handled by the caller, not by the authenticated account. Resource writes use `save_issue` links additively, deduplicate by absolute URL, preserve unrelated links, and block a same-URL different-title conflict because the official connector does not expose a safe link update or delete. The adapter rereads the issue after adding links. A legacy snapshot may omit these metadata fields so it can be read or repaired, but a managed target cannot.
 
 Player-owned mutations require the source owner as actor. Only the Orchestrator dispatches a queued issue or updates its phase. Queued metadata and hierarchy edits accept the Orchestrator, Product Manager, or Architect. Administrative edits to `Done` require the Orchestrator. `Done` cannot transition, and player-owned issues cannot return to `To Do`.
 

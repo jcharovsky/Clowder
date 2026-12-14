@@ -14,12 +14,13 @@ import {prepareReceipt,publishReceipt} from './linear-receipt.mjs';
 export const STATUSES = ['To Do','Product Manager','Architect','Developer','Tester','Reviewer','Done'];
 export const PHASES = ['Intake','Discovery','Feature-Definition','PRD','Design','Test-Planning','Ready-for-Development','Orchestration','Development','Developer-Verification','Testing','Review','Remediation','Ready-for-Merge','Production','Complete','Needs-Information','Rejected'];
 const TYPES = ['Feature','Subfeature','Bug'];
-const FIELDS = ['id','uuid','title','description','projectMilestone','status','labels','teamId','projectId','parentId'];
+const FIELDS = ['id','uuid','title','description','projectMilestone','status','labels','teamId','projectId','parentId','assignee','assigneeId','priority','attachments'];
 const DESCENDANT_FIELDS = ['id','uuid','teamId','projectId','projectMilestone','parentId'];
 const run = promisify(execFile);
 const publicID = value => typeof value === 'string' && /^[A-Z][A-Z0-9]*-[0-9]+$/.test(value);
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const absoluteHttpURL = value => typeof value === 'string' && /^https?:\/\/[^\s]+$/i.test(value);
 const equal = (a,b) => canonical(a) === canonical(b);
 function check(ok,message) { if(!ok) throw new Error(message); }
 function canonical(value) {
@@ -62,6 +63,8 @@ export class LinearAdapter {
   async discoverScope() {
     const c=this.config;
     check(object(c)&&c['mcp-server']==='linear'&&typeof c.project==='string'&&typeof c.team==='string'&&typeof c['phase-label-group']==='string'&&typeof c['type-label-group']==='string'&&equal(c['required-statuses'],STATUSES),'invalid Linear configuration');
+    check(c['milestone-policy']===undefined||['optional','required'].includes(c['milestone-policy']),'invalid milestone policy');
+    check(c.hierarchy===undefined||(object(c.hierarchy)&&Number.isInteger(c.hierarchy['max-depth'])&&c.hierarchy['max-depth']>0),'invalid hierarchy depth');
     const teams=await this.pages('list_teams',{},'teams');
     const team=one(teams,t=>[t.id,t.key,t.name].includes(c.team),'configured Linear team');check(uuid(team.id),'invalid Linear team ID');
     const rawProject=await this.tool('get_project',{query:c.project});
@@ -91,12 +94,60 @@ export class LinearAdapter {
     unique(Object.values(typeNames),'canonical type mapping');
     for(const name of TYPES)types[name]=activeLabel(one(labels,l=>[l.id,l.name].includes(typeNames[name])&&parentID(l)===typeGroup.id&&!l.isGroup,`type label ${name}`),'work type label');
     for(const managed of [...Object.values(types),...Object.values(phases)])one(labels,l=>l.name===managed.name,`managed label name ${managed.name}, rename conflicting labels, retirement does not resolve name ambiguity`);
+    let configuredUser=null;
+    if(c.user!==undefined) {
+      check(uuid(c.user),'invalid configured Linear user UUID');
+      const users=await this.pages('list_users',{team:team.id,limit:50},'users');
+      const matches=users.filter(user=>user.id===c.user);
+      check(matches.length===1,'configured Linear user is missing from the configured team membership');
+      const user=matches[0];
+      check(user.isActive===true&&user.isGuest!==true&&(!user.status||['active','accepted'].includes(String(user.status).toLowerCase())),'configured Linear user is not an active human member');
+      check(!user.isBot&&(!user.type||!['bot','app','service'].includes(String(user.type).toLowerCase())),'configured Linear user must be a human member');
+      check(!user.teamId||user.teamId===team.id,'configured Linear user belongs to another team');
+      configuredUser={id:user.id};
+    }
     const milestoneResult=await this.tool('list_milestones',{project:project.id});
     check(!milestoneResult.hasNextPage,'unpageable milestone response');
     const milestones=Array.isArray(milestoneResult)?milestoneResult:milestoneResult.milestones;
     check(Array.isArray(milestones),'malformed milestone metadata');unique(milestones.map(m=>m.id),'milestone');
     for(const m of milestones)check(uuid(m.id)&&(!m.projectId||m.projectId===project.id),'milestone project drift');
-    this.scope={team,project,statuses,phases,types,labels,milestones,phaseGroup,typeGroup};return structuredClone(this.scope);
+    this.scope={team,project,statuses,phases,types,labels,milestones,phaseGroup,typeGroup,user:configuredUser};return structuredClone(this.scope);
+  }
+  milestonePolicy() { return this.config['milestone-policy']??'required'; }
+  hierarchyMaxDepth() { return this.config.hierarchy?.['max-depth']??3; }
+  managedMetadata() { return this.config.user!==undefined; }
+  validateMetadata(state,{creation=false,source=false}={}) {
+    if(state.assignee!==undefined)check(state.assignee===null||uuid(state.assignee),'invalid issue assignee');
+    if(state.priority!==undefined)check(state.priority===null||(Number.isInteger(state.priority)&&state.priority>=1&&state.priority<=4),'priority must be an integer from 1 to 4');
+    if(state.resources!==undefined) {
+      check(Array.isArray(state.resources),'resources must be an array');
+      unique(state.resources.map(resource=>resource.url),'resource URL');
+      for(const resource of state.resources)check(object(resource)&&typeof resource.title==='string'&&resource.title.length>0&&absoluteHttpURL(resource.url),'invalid Resource');
+    }
+    if(this.managedMetadata()&&!source) {
+      check(this.scope.user&&uuid(this.scope.user.id),'configured Linear user is not available');
+      check(uuid(state.assignee),'managed issue requires an assignee');
+      check(Number.isInteger(state.priority)&&state.priority>=1&&state.priority<=4,'managed issue requires priority 1 to 4');
+      check(Array.isArray(state.resources),'managed issue requires resources');
+      if(creation)check(state.assignee===this.scope.user.id,'new issue must use the configured Linear user');
+    }
+  }
+  async resources(raw) {
+    if(!Array.isArray(raw.attachments))return undefined;
+    const resources=[];
+    for(const attachment of raw.attachments) {
+      check(object(attachment),'malformed Linear attachment');
+      let url=attachment.url??attachment.href;
+      if(!url&&attachment.id) {
+        const resolved=await this.tool('get_attachment',{id:attachment.id,format:'url'});
+        url=resolved?.url??resolved?.href??resolved?.attachment?.url;
+      }
+      check(absoluteHttpURL(url),'Linear attachment has no absolute URL');
+      const title=attachment.title??attachment.name??url;
+      check(typeof title==='string'&&title.length>0,'Linear attachment has no title');
+      if(!resources.some(resource=>resource.url===url))resources.push({title,url});
+    }
+    return resources;
   }
   async normalize(raw,{ancestors=[]}={}) {
     const s=this.scope;
@@ -104,9 +155,9 @@ export class LinearAdapter {
     check(raw.teamId===s.team.id&&raw.projectId===s.project.id,'issue team or project drift');
     check(typeof raw.title==='string'&&raw.title&&typeof raw.description==='string'&&Array.isArray(raw.labels),'malformed issue content');
     check(raw.parentId===null||uuid(raw.parentId)||publicID(raw.parentId),'malformed native parent');
-    check(!ancestors.includes(raw.uuid)&&ancestors.length<3,'cyclic or excessive native hierarchy');
+    check(!ancestors.includes(raw.uuid)&&ancestors.length<this.hierarchyMaxDepth(),'cyclic or excessive native hierarchy');
     const milestone=object(raw.projectMilestone)?raw.projectMilestone.id:raw.projectMilestone;
-    check(uuid(milestone)&&s.milestones.some(m=>m.id===milestone),'missing or out-of-project milestone');
+    check((milestone===null&&this.milestonePolicy()==='optional')||(uuid(milestone)&&s.milestones.some(m=>m.id===milestone)),'missing or out-of-project milestone');
     check(STATUSES.includes(raw.status),'noncanonical issue status');
     const labels=raw.labels.map(label=>one(s.labels,l=>[l.id,l.name].includes(object(label)?label.id:label),'issue label'));
     unique(labels.map(l=>l.id),'issue label');check(labels.every(l=>!l.isGroup),'group applied as issue label');
@@ -120,7 +171,12 @@ export class LinearAdapter {
     const description=markers.length?raw.description.slice(0,raw.description.lastIndexOf('\n\n'+markers[0])):raw.description;
     check(!markers.length||raw.description.endsWith('\n\n'+markers[0]),'creation marker position changed');
     const parent=raw.parentId===null?null:await this.readItem(raw.parentId,{ancestors:[...ancestors,raw.uuid]});
-    const item={id:raw.uuid,identifier:raw.id,'work-type':canonicalType,project:s.project.id,team:s.team.id,milestone,parent:parent?.id??null,status:raw.status,'lifecycle-phase':phase.name,summary:raw.title,description,labels:labels.map(l=>l.id).sort()};
+    const assignee=raw.assigneeId??(object(raw.assignee)?raw.assignee.id:raw.assignee);
+    const priorityValue=object(raw.priority)?raw.priority.value:raw.priority;
+    const normalizedPriority=priorityValue===null||priorityValue===undefined?undefined:Number(priorityValue);
+    const resources=await this.resources(raw);
+    const item={id:raw.uuid,identifier:raw.id,'work-type':canonicalType,project:s.project.id,team:s.team.id,milestone:milestone??null,parent:parent?.id??null,status:raw.status,'lifecycle-phase':phase.name,summary:raw.title,description,labels:labels.map(l=>l.id).sort(),...(this.managedMetadata()&&assignee?{assignee}:{}),...(this.managedMetadata()&&normalizedPriority!==undefined&&normalizedPriority>=1&&normalizedPriority<=4?{priority:normalizedPriority}:{}),...(this.managedMetadata()&&resources!==undefined?{resources}: {})};
+    this.validateMetadata(item);
     await this.validateHierarchy(item,ancestors,parent);
     return item;
   }
@@ -142,9 +198,9 @@ export class LinearAdapter {
     const rows=await this.pages('list_issues',{project:this.scope.project.id,team:this.scope.team.id,query,includeArchived:true,fields:FIELDS},'issues');
     const result=[];for(const row of rows)result.push(await this.readItem(row.uuid??row.id));return result;
   }
-  validateState(state) {
+  validateState(state,{source=false}={}) {
     const s=this.scope;
-    check(state.project===s.project.id&&state.team===s.team.id&&s.milestones.some(m=>m.id===state.milestone),'request scope or milestone mismatch');
+    check(state.project===s.project.id&&state.team===s.team.id&&(state.milestone===null&&this.milestonePolicy()==='optional'||s.milestones.some(m=>m.id===state.milestone)),'request scope or milestone mismatch');
     check(equal(state.labels,state.labels.toSorted()),'snapshot labels must be sorted');
     const required=[s.types[state['work-type']].id,s.phases[state['lifecycle-phase']].id];
     check(required.every(id=>state.labels.includes(id)),'snapshot missing type or phase label');
@@ -156,15 +212,16 @@ export class LinearAdapter {
       check(parent!==s.phaseGroup.id||id===required[1],'snapshot has invalid phase group label');
       check(parent!==s.typeGroup.id||id===required[0],'snapshot has invalid type group label');
     }
+    this.validateMetadata(state,{source});
   }
   async validateRequest(request) {
     await validateSchema('linear-mutation-request',request);
     const {operation:op,expected:from,target:to,actor}=request;
     this.validateState(to);await this.validateHierarchy(to);
     check(!reservedLinearMarker(to.description)&&!reservedLinearMarker(to.summary)&&!reservedLinearMarker(request.body??''),'reserved marker in user content');
-    if(op==='create') {check(to.status==='To Do','create must enter To Do');return;}
-    this.validateState(from);await this.validateHierarchy(from);
-    const allowed={edit:['summary','description'],relationship:['parent'],transition:['status','lifecycle-phase','labels'],comment:[]}[op];
+    if(op==='create') {check(to.status==='To Do','create must enter To Do');this.validateMetadata(to,{creation:true});return;}
+    this.validateState(from,{source:true});await this.validateHierarchy(from);
+    const allowed={edit:['summary','description','assignee','priority','resources'],relationship:['parent'],transition:['status','lifecycle-phase','labels'],comment:[]}[op];
     const changed=Object.keys(from).filter(k=>!equal(from[k],to[k]));
     check(changed.every(k=>allowed.includes(k)),'operation changes undeclared state');
     check(op==='comment'||changed.length>0,'mutation must change state');
@@ -182,6 +239,36 @@ export class LinearAdapter {
     } else if(from.status==='To Do')check(['Orchestrator','Product Manager','Architect'].includes(actor),'actor cannot edit queued card');
     else if(from.status==='Done')check(actor==='Orchestrator','only Orchestrator administratively edits Done');
     else check(actor===from.status,'actor must match source owner');
+  }
+  async previewMetadata(issueId, desired={}, expected) {
+    check(object(desired),'metadata preview requires an object');
+    const current=await this.readItem(issueId),source=stateOf(current);
+    if(expected!==undefined&&expected!==null)check(equal(source,stateOf(expected)),'stale metadata preview source snapshot');
+    const target={...source};
+    if(desired.assignee!==undefined)target.assignee=desired.assignee;
+    if(desired.priority!==undefined)target.priority=desired.priority;
+    const additions=desired.resourcesToAdd??desired.resources;
+    if(additions!==undefined) {
+      check(Array.isArray(additions),'metadata Resources must be an array');
+      const existing=source.resources??[], merged=[...existing];
+      for(const resource of additions) {
+        check(object(resource)&&typeof resource.title==='string'&&absoluteHttpURL(resource.url),'invalid metadata Resource');
+        const prior=merged.find(candidate=>candidate.url===resource.url);
+        if(prior)check(prior.title===resource.title,'Resource URL already exists with a different title');
+        else merged.push(resource);
+      }
+      target.resources=merged;
+    } else if(this.managedMetadata()||source.resources!==undefined)target.resources=source.resources??[];
+    this.validateState(target);
+    const changes=Object.fromEntries(['assignee','priority','resources'].filter(key=>!equal(source[key],target[key])).map(key=>[key,{from:source[key]??null,to:target[key]??null}]));
+    return {version:1,issue:{id:current.id,identifier:current.identifier},expected:source,target,changes,preserved:{labels:source.labels,parent:source.parent,description:source.description,summary:source.summary},digest:requestDigest({operation:'edit',item:current.id,expected:source,target})};
+  }
+  async applyMetadata(plan, actorOrOptions, evidence, options={}) {
+    check(object(plan)&&plan.version===1&&object(plan.target)&&object(plan.expected),'invalid metadata plan');
+    const opts=object(actorOrOptions)?actorOrOptions:{...options,actor:actorOrOptions,evidence};
+    const receiptPath=opts.receiptPath;check(typeof receiptPath==='string'&&receiptPath,'metadata application requires an external receipt path');
+    const request={'schema-version':1,kind:'clowder-linear-mutation',provider:'linear','mutation-id':opts.mutationId??`metadata-${plan.issue.id}-${plan.digest.slice(0,12)}`,operation:'edit',actor:opts.actor, 'item-reference':plan.issue.id,expected:plan.expected,target:plan.target,reason:opts.reason??'Apply verified Linear metadata plan.',evidence:opts.evidence??['metadata-preview'],'next-action':opts.nextAction??'Verify the metadata receipt.'};
+    return this.mutate(request,{receiptPath});
   }
   async mutate(request,{receiptPath}={}) {
     // Validate paths before any external calls or writes.
@@ -223,7 +310,7 @@ export class LinearAdapter {
         const target=r.target;
         for(const id of target.labels)activeLabel(this.scope.labels.find(l=>l.id===id),'new issue label');
         journal.attempted=true;await durableJSON(journalPath,journal);
-        const result=await this.saveIssue({title:target.summary,description:target.description+'\n\n'+creation,team:target.team,project:target.project,milestone:target.milestone,parentId:target.parent,state:this.scope.statuses['To Do'].id,addLabels:target.labels});
+        const result=await this.saveIssue({title:target.summary,description:target.description+'\n\n'+creation,team:target.team,project:target.project,milestone:target.milestone,parentId:target.parent,state:this.scope.statuses['To Do'].id,addLabels:target.labels,...(target.assignee?{assignee:target.assignee}:{}),...(target.priority?{priority:target.priority}:{}),...(target.resources?.length?{links:target.resources}: {})});
         const identity=result.uuid??result.id;check(typeof identity==='string','create reply missing issue identity');
         // Persist the identity before a fallible verification read.
         journal.issue=identity;await durableJSON(journalPath,journal);
@@ -307,6 +394,17 @@ export class LinearAdapter {
       check(equal(stateOf(await this.normalize(raw)),stateOf(item)),'content changed before edit');
       const marker=raw.description.split('\n').find(l=>l.startsWith('CLOWDER_LINEAR_CREATION '));
       args.title=to.summary;args.description=to.description+(marker?'\n\n'+marker:'');
+      if(to.assignee!==undefined&&!equal(to.assignee,item.assignee))args.assignee=to.assignee;
+      if(to.priority!==undefined&&!equal(to.priority,item.priority))args.priority=to.priority;
+      if(to.resources!==undefined) {
+        const current=item.resources??[], currentByURL=new Map(current.map(resource=>[resource.url,resource]));
+        for(const resource of current) {
+          const desired=to.resources.find(candidate=>candidate.url===resource.url);
+          check(desired&&desired.title===resource.title,'Resources cannot be removed or retitled by an additive metadata edit');
+        }
+        const links=to.resources.filter(resource=>!currentByURL.has(resource.url));
+        if(links.length)args.links=links;
+      }
     } else if(r.operation==='relationship')args.parentId=to.parent;
     else {
       args.state=this.scope.statuses[to.status].id;

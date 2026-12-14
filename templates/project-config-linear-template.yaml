@@ -6,9 +6,13 @@ tracker:
 linear:
   project: replace-with-linear-project
   team: replace-with-linear-team
+  user: 00000000-0000-0000-0000-000000000000
   integration: mcp
   mcp-server: linear
   mcp-endpoint: https://mcp.linear.app/mcp
+  milestone-policy: optional
+  hierarchy:
+    max-depth: 3
   phase-label-group: Clowder Lifecycle Phase
   type-label-group: Clowder Work Type
   required-statuses:
