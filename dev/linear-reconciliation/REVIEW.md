@@ -104,3 +104,40 @@ R1, el bypass de cierre directo de un padre con descendientes aplazados, queda c
 ## Retest NEXT_GATE
 
 Reviewer → Developer para Remediation del P1 multi-entrega. Tester debe repetir D4-08 con receipts canónicos de Feature. Luego Reviewer debe reevaluar el mismo head de código, con la limitación live todavía documentada.
+
+## Revisión final de la evidencia histórica y del gate CLI
+
+### STATUS
+
+R3 y el P1 del gate CLI quedan aceptados en el código de `4a553105065fe1405cdf547ba8910f27d8de2928`. La revisión independiente no mantiene bloqueadores de Spec ni de Standards.
+
+### SOURCES
+
+- `PLAN.md`, `TECHNICAL_DESIGN.md`, `TEST_PLAN.md` y `TESTER_EVIDENCE.md`.
+- `scripts/delivery-scope.mjs`, `scripts/merge-proof.mjs`, `scripts/check-delivery.sh` y `scripts/reconcile-delivery.mjs`.
+- Commit de código `4a55310` y evidencia de Tester `cb7f4cb`.
+
+### EVIDENCE
+
+- La secuencia de entrega parcial seguida de entrega completa acepta el recibo canónico de la Feature, comprueba que cada tarjeta histórica esté en `included`, conserva las tarjetas aplazadas abiertas y cierra hojas antes de la raíz. El foco de scope y reconciliación pasó 14 pruebas, y adaptador y cierre pasaron 79.
+- El gate CLI con `--repo` carga la configuración completa y el runner del adaptador. Reutiliza `verifyGitHubMergeEvidence`, rechaza un PR `OPEN` y acepta el mismo recibo cuando el PR está `MERGED`, con comentario publicado, checks, head y commit integrado verificables. El caso de comentario de otro repositorio falla antes de una llamada al proveedor.
+- El foco final ejecutado sobre el código pasó 7 pruebas. La validación completa del Orchestrator pasó 183 pruebas Node, 24 pruebas Bats locales y omitió únicamente las 2 pruebas live por opt-in. La suite portable de Jira también pasó.
+- `node --check`, `bash -n`, ShellCheck y `git diff --check` pasaron. No se usaron `.env`, servicios live, Jira remoto, Linear remoto ni escrituras remotas.
+
+### SPEC
+
+No se observan incumplimientos en el foco revisado. Los recibos históricos tienen una identidad de Feature coherente, binding de scope consistente y verificación GitHub equivalente en el gate CLI y en la reconciliación posmerge.
+
+### STANDARDS
+
+No se observan incumplimientos duros. El adaptador conserva el seam de verificación compartido y la ruta CLI delega en el mismo módulo en lugar de duplicar reglas.
+
+### DECISIONS
+
+- R3 y el P1 del gate CLI quedan cerrados.
+- No se recomienda una aprobación live. La validación operativa de Linear sigue requiriendo un proyecto descartable autorizado con equipo, estados y grupos canónicos.
+- No hubo cambios remotos, merge ni push.
+
+### NEXT_GATE
+
+La reconciliación local queda lista para la aprobación humana del código revisado. La prueba live permanece pendiente de autorización y configuración externa.
