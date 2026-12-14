@@ -60,7 +60,13 @@ export async function enumerateLinearDescendants(repo,featureId,providedAdapter)
 async function main(){
   const args=process.argv.slice(2),values={};for(let i=0;i<args.length;i++){const key=args[i];if(!['--scope','--repo','--feature','--reviewed-head','--current-head','--pull-request','--merge-status','--merge-head','--merge-scope-digest','--merge-approved-by','--native-descendants'].includes(key)||values[key]!==undefined||args[i+1]===undefined)throw new Error('invalid delivery scope arguments');values[key]=args[++i];}
   check(values['--scope'],'--scope is required');let approval=null;if(values['--merge-status']||values['--merge-head']||values['--merge-scope-digest']||values['--merge-approved-by'])approval={status:values['--merge-status'],head:values['--merge-head'],scopeDigest:values['--merge-scope-digest'],approvedBy:values['--merge-approved-by']};
-  let requiredDescendants;if(values['--native-descendants'])requiredDescendants=JSON.parse(await fs.readFile(values['--native-descendants'],'utf8'));else if(values['--repo']&&values['--feature'])requiredDescendants=await enumerateLinearDescendants(values['--repo'],values['--feature']);
-  const result=await validateScopeFile(values['--scope'],{featureId:values['--feature'],reviewedHead:values['--reviewed-head'],currentHead:values['--current-head'],pullRequest:values['--pull-request'],mergeApproval:approval,requiredDescendants});process.stdout.write(JSON.stringify({ok:true,scope:result})+'\n');
+  let requiredDescendants,verificationContext={};
+  if(values['--native-descendants'])requiredDescendants=JSON.parse(await fs.readFile(values['--native-descendants'],'utf8'));
+  else if(values['--repo']&&values['--feature']){
+    const repo=await fs.realpath(values['--repo']),project=YAML.parse(await fs.readFile(path.join(repo,'.clowder/project.yaml'),'utf8')),adapter=new LinearAdapter({repo,config:project.linear});
+    requiredDescendants=await enumerateLinearDescendants(repo,values['--feature'],adapter);
+    verificationContext={repo,config:project,runCommand:adapter.runCommand};
+  }
+  const result=await validateScopeFile(values['--scope'],{featureId:values['--feature'],reviewedHead:values['--reviewed-head'],currentHead:values['--current-head'],pullRequest:values['--pull-request'],mergeApproval:approval,requiredDescendants,...verificationContext});process.stdout.write(JSON.stringify({ok:true,scope:result})+'\n');
 }
 if(import.meta.url===`file://${process.argv[1]}`)main().catch(error=>{process.stderr.write(`clowder: delivery scope: ${error.message}\n`);process.exitCode=1;});
