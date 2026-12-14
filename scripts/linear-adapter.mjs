@@ -287,6 +287,7 @@ export class LinearAdapter {
     const decision=this.priorityDecision(request);
     check(op==='create'||decision.source!=='inherited','priority inheritance is valid only for creation');
     this.validateState(to,{allowHistoricalRecovery});await this.validateHierarchy(to);
+    if(to.status==='Done')await this.validateDeliveryProof(request,to);
     check(!reservedLinearMarker(to.description)&&!reservedLinearMarker(to.summary)&&!reservedLinearMarker(request.body??''),'reserved marker in user content');
     if(op==='create') {check(to.status==='To Do','create must enter To Do');this.validateMetadata(to,{creation:true});return;}
     this.validateState(from,{source:true,allowHistoricalRecovery});await this.validateHierarchy(from);
@@ -309,6 +310,11 @@ export class LinearAdapter {
     } else if(from.status==='To Do')check(['Orchestrator','Product Manager','Architect'].includes(actor),'actor cannot edit queued card');
     else if(from.status==='Done')check(actor==='Orchestrator','only Orchestrator administratively edits Done');
     else check(actor===from.status,'actor must match source owner');
+  }
+  async validateDeliveryProof(request,target) {
+    const delivery=request.delivery;check(object(delivery),'transition to Done requires a verified posmerge delivery proof');const current=await this.readItem(request['item-reference']);check(delivery.item===current.identifier,'delivery proof item does not match the transitioned issue');
+    const receiptPath=await externalPath(this.repo,delivery.receipt,true),source=await readPlain(receiptPath);check(createHash('sha256').update(source).digest('hex')===delivery['receipt-sha256'],'delivery proof receipt digest mismatch');let receipt;try{receipt=JSON.parse(source);}catch{throw new Error('delivery proof receipt is not valid JSON');}
+    await validateSchema('ready-for-merge-receipt',receipt);check(receipt.result==='passed'&&receipt.kind==='clowder-ready-for-merge-receipt'&&receipt['delivery-scope-digest']===delivery['scope-digest'],'delivery proof is not a passed scope-bound Ready for Merge receipt');check(receipt['delivery-scope']?.included?.includes(delivery.item)&&receipt['delivery-scope']?.['pull-request']===receipt['pull-request']&&receipt['delivery-scope']?.['final-pull-request-head']===receipt['final-pull-request-head'],'delivery proof does not include the transitioned item');check(typeof delivery['receipt-comment']==='string'&&delivery['receipt-comment'].startsWith(`${receipt['pull-request']}#issuecomment-`),'delivery proof comment is not bound to the receipt pull request');
   }
   async previewMetadata(issueId, desired={}, expected) {
     check(object(desired),'metadata preview requires an object');
@@ -651,7 +657,9 @@ export async function verifyFeatureClosure({repo,item,closure,runCommand=run}) {
   check(createHash('sha256').update(source).digest('hex')===closure.sha256,'closure receipt digest mismatch');
   let receipt;try {receipt=JSON.parse(source);}catch {throw new Error('invalid closure receipt JSON');}
   check(receipt['schema-version']===1&&receipt.kind==='clowder-ready-for-merge-receipt'&&receipt.result==='passed','Feature closure requires passed Ready for Merge receipt');
-  check(equal(Object.keys(receipt).sort(),['schema-version','kind','result','generated-at','repository','tracker-provider','tracker-id','pull-request','review-evidence','reviewed-code-head','final-pull-request-head','attestation-revision','required-checks'].sort())&&['clowder-attestation','github-approval'].includes(receipt['review-evidence']),'invalid neutral gate receipt shape');
+  const requiredReceiptKeys=['schema-version','kind','result','generated-at','repository','tracker-provider','tracker-id','pull-request','review-evidence','reviewed-code-head','final-pull-request-head','attestation-revision','required-checks'];
+  const optionalReceiptKeys=['delivery-scope','delivery-scope-digest'];
+  check(requiredReceiptKeys.every(key=>Object.hasOwn(receipt,key))&&Object.keys(receipt).every(key=>requiredReceiptKeys.includes(key)||optionalReceiptKeys.includes(key))&&['clowder-attestation','github-approval'].includes(receipt['review-evidence']),'invalid neutral gate receipt shape');
   check(receipt['tracker-provider']==='linear'&&receipt['tracker-id']===item.identifier&&!Object.hasOwn(receipt,'jira-feature')&&receipt['pull-request']===closure['pull-request'],'closure receipt item or pull request mismatch');
   check(typeof receipt['final-pull-request-head']==='string'&&/^[a-f0-9]{40}$/.test(receipt['final-pull-request-head'])&&typeof receipt['reviewed-code-head']==='string'&&/^[a-f0-9]{40}$/.test(receipt['reviewed-code-head'])&&typeof receipt['attestation-revision']==='string'&&/^[a-f0-9]{64}$/.test(receipt['attestation-revision']),'closure receipt missing verified revision evidence');
   check(Array.isArray(receipt['required-checks'])&&receipt['required-checks'].length>0&&receipt['required-checks'].every(c=>typeof c.name==='string'&&c.result==='passed'),'closure receipt contains failed checks');
@@ -662,6 +670,11 @@ export async function verifyFeatureClosure({repo,item,closure,runCommand=run}) {
   let pr;try {pr=JSON.parse((await runCommand('gh',['pr','view',closure['pull-request'],'--json','state,headRefOid,mergedAt,reviewDecision'],{cwd:repo,maxBuffer:1048576})).stdout);}catch {throw new Error('could not verify merged pull request');}
   check(pr.state==='MERGED'&&typeof pr.mergedAt==='string'&&pr.mergedAt&&pr.headRefOid===receipt['final-pull-request-head'],'Feature pull request must be merged at the verified final head');
   check(receipt.repository===config.github.repository&&receipt['review-evidence']===config.github['review-evidence'],'closure receipt repository or review policy drift');
+  if(receipt['delivery-scope']!==undefined) {
+    const delivery=receipt['delivery-scope'];
+    check(typeof receipt['delivery-scope-digest']==='string'&&/^[a-f0-9]{64}$/.test(receipt['delivery-scope-digest']),'closure receipt delivery scope digest is invalid');
+    check(object(delivery)&&delivery.mode==='complete'&&delivery.feature===item.identifier&&Array.isArray(delivery.included)&&delivery.included.includes(item.identifier)&&Array.isArray(delivery.deferred)&&delivery.deferred.length===0&&delivery['pull-request']===closure['pull-request']&&delivery['final-pull-request-head']===receipt['final-pull-request-head'],'closure receipt delivery scope is not bound to the merged Feature');
+  }
   check(pr.reviewDecision!=='CHANGES_REQUESTED'&&(config.github['review-evidence']!=='github-approval'||pr.reviewDecision==='APPROVED'),'closure review policy is not satisfied');
   const commentMatch=/^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/([0-9]+)#issuecomment-([0-9]+)$/.exec(closure['receipt-comment']);
   check(commentMatch&&commentMatch[1]===config.github.repository&&closure['receipt-comment'].split('#')[0]===closure['pull-request'],'invalid receipt comment URL');

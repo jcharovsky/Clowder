@@ -389,6 +389,12 @@ if [[ -n "$receipt_path" && ${#errors[@]} -eq 0 ]]; then
       checks = Array(data.dig("quality", "required-checks")).map { |name| {"name" => name, "result" => "passed"} }
       puts JSON.generate(checks)
     ' "$config")"
+    delivery_scope_digest=""
+    delivery_scope_binding="null"
+    if [[ -n "$delivery_scope_path" ]]; then
+      delivery_scope_digest="$(sha256_file "$delivery_scope_path")"
+      delivery_scope_binding="$(jq --arg final_head "$current_head" '{mode,feature,included,deferred,"reviewed-code-head","final-pull-request-head":$final_head,"pull-request","delivery-id"}' "$delivery_scope_path")"
+    fi
     receipt_tmp="$(mktemp "/tmp/clowder-ready-for-merge.XXXXXX")"
     trap 'rm -f -- "$receipt_tmp"' EXIT
     jq -n \
@@ -401,6 +407,8 @@ if [[ -n "$receipt_path" && ${#errors[@]} -eq 0 ]]; then
       --arg reviewed_head "$reviewed_head" \
       --arg final_head "$current_head" \
       --arg attestation_revision "$recorded_attestation_revision" \
+      --arg delivery_scope_digest "$delivery_scope_digest" \
+      --argjson delivery_scope "$delivery_scope_binding" \
       --argjson required_checks "$required_checks_json" \
       '{
         "schema-version": 1,
@@ -416,7 +424,7 @@ if [[ -n "$receipt_path" && ${#errors[@]} -eq 0 ]]; then
         "final-pull-request-head": $final_head,
         "attestation-revision": $attestation_revision,
         "required-checks": $required_checks
-      } + (if $tracker_provider == "jira" then {"jira-feature": $tracker_id} else {} end)' > "$receipt_tmp"
+      } + (if $delivery_scope == null then {} else {"delivery-scope": $delivery_scope, "delivery-scope-digest": $delivery_scope_digest} end) + (if $tracker_provider == "jira" then {"jira-feature": $tracker_id} else {} end)' > "$receipt_tmp"
     if ! node "$(clowder_root)/scripts/validate-schema.mjs" "$(clowder_root)/schemas/ready-for-merge-receipt.schema.json" "$receipt_tmp" >/dev/null; then
       add_error "Ready for Merge receipt schema validation failed"
     elif ! python3 "$(clowder_root)/scripts/receipt-publication.py" publish-binding "$receipt_binding" "$receipt_tmp"; then

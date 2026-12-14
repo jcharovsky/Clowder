@@ -53,7 +53,7 @@
           "implemented": {"const": true},
           "tested": {"const": true},
           "reviewer": {"type": "object", "additionalProperties": false, "required": ["status", "head"], "properties": {"status": {"const": "approved"}, "head": {"type": "string", "pattern": "^[0-9a-f]{40}$"}}},
-          "previously-verified": {"type": "object", "additionalProperties": false, "required": ["head", "receipt", "receipt-sha256"], "properties": {"head": {"type": "string", "pattern": "^[0-9a-f]{40}$"}, "receipt": {"type": "string", "minLength": 1}, "receipt-sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}},
+          "previously-verified": {"type": "object", "additionalProperties": false, "required": ["head", "receipt", "receipt-sha256", "receipt-comment"], "properties": {"head": {"type": "string", "pattern": "^[0-9a-f]{40}$"}, "receipt": {"type": "string", "minLength": 1}, "receipt-sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}, "receipt-comment": {"type": "string", "pattern": "^https://github\\.com/[^/]+/[^/]+/pull/[0-9]+#issuecomment-[0-9]+$"}}},
           "ci": {"type": "object", "additionalProperties": false, "required": ["status", "head"], "properties": {"status": {"const": "passed"}, "head": {"type": "string", "pattern": "^[0-9a-f]{40}$"}}}
         },
         "oneOf": [

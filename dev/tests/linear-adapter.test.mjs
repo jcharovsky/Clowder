@@ -133,7 +133,7 @@ test('Feature-level Bugs are valid native leaves and cannot own decomposition ch
 });
 test('Features may close without descendants and nested Subfeatures respect max-depth',async t=>{
  const f=await setup(t);f.adapter.verifyClosure=async()=>{};
- const feature=await create(f),closed=await change(f,'transition',feature.item.id,{status:'Done','lifecycle-phase':'Complete',labels:[id(115),id(200)]},'Product Manager',{closure:{receipt:'ready.json',sha256:'a'.repeat(64),'pull-request':'https://github.com/owner/repo/pull/1','receipt-comment':'https://github.com/owner/repo/pull/1#issuecomment-1'}});
+ const feature=await create(f);const proof=await closureEvidence(f,await f.adapter.readItem(feature.item.id));const closed=await change(f,'transition',feature.item.id,{status:'Done','lifecycle-phase':'Complete',labels:[id(115),id(200)]},'Product Manager',{closure:proof.closure,delivery:proof.delivery});
  assert.equal(closed.result.mode,'applied');
  const root=await create(f,'Feature',{},'depth-root'),sub=await create(f,'Subfeature',{parent:root.item.id},'depth-sub'),nested=await create(f,'Subfeature',{parent:sub.item.id},'depth-nested');
  assert.equal((await f.adapter.readItem(nested.item.id)).parent,sub.item.id);
@@ -279,19 +279,20 @@ test('receipt overwrite, in-repository paths and symlink journals are rejected',
 });
 async function closureEvidence(f,item){
  const {createHash}=await import('node:crypto');
- const receipt={'schema-version':1,kind:'clowder-ready-for-merge-receipt',result:'passed','generated-at':'2026-11-15T10:00:00Z',repository:'owner/repo','tracker-provider':'linear','tracker-id':item.identifier,'pull-request':'https://github.com/owner/repo/pull/1','review-evidence':'clowder-attestation','reviewed-code-head':'a'.repeat(40),'final-pull-request-head':'b'.repeat(40),'attestation-revision':'c'.repeat(64),'required-checks':[{name:'test',result:'passed'}]};
+ const scopeDigest='d'.repeat(64),receipt={'schema-version':1,kind:'clowder-ready-for-merge-receipt',result:'passed','generated-at':'2026-11-15T10:00:00Z',repository:'owner/repo','tracker-provider':'linear','tracker-id':item.identifier,'pull-request':'https://github.com/owner/repo/pull/1','review-evidence':'clowder-attestation','reviewed-code-head':'a'.repeat(40),'final-pull-request-head':'b'.repeat(40),'attestation-revision':'c'.repeat(64),'required-checks':[{name:'test',result:'passed'}],'delivery-scope-digest':scopeDigest,'delivery-scope':{mode:'complete',feature:item.identifier,included:[item.identifier],deferred:[],'reviewed-code-head':'a'.repeat(40),'final-pull-request-head':'b'.repeat(40),'pull-request':'https://github.com/owner/repo/pull/1','delivery-id':'fixture-delivery'}};
  const body=JSON.stringify(receipt)+'\n',file=path.join(f.root,'merge.json');await writeFile(file,body);
  await mkdir(path.join(f.repo,'.clowder'),{recursive:true});await writeFile(path.join(f.repo,'.clowder/project.yaml'),JSON.stringify({github:{repository:'owner/repo','review-evidence':'clowder-attestation'},quality:{'required-checks':['test']}}));
  const closure={receipt:file,sha256:createHash('sha256').update(body).digest('hex'),'pull-request':receipt['pull-request'],'receipt-comment':receipt['pull-request']+'#issuecomment-42'};
  const pr={state:'MERGED',headRefOid:'b'.repeat(40),mergedAt:'2026-11-15T10:03:00Z',reviewDecision:''};
  const published={html_url:closure['receipt-comment'],issue_url:'https://api.github.com/repos/owner/repo/issues/1',body,created_at:'2026-11-15T10:01:00Z',updated_at:'2026-11-15T10:01:00Z'};
  const runCommand=async (command,args)=>{assert.equal(command,'gh');assert.ok(Array.isArray(args));return {stdout:JSON.stringify(args[0]==='pr'?pr:published)};};
- return {closure,receipt,pr,published,runCommand};
+ const delivery={receipt:file,'receipt-sha256':createHash('sha256').update(body).digest('hex'),'scope-digest':scopeDigest,item:item.identifier,'receipt-comment':closure['receipt-comment']};
+ return {closure,receipt,pr,published,runCommand,delivery};
 }
 test('Feature closure requires all native descendants Done and Complete plus durable published merged-PR gate evidence',async t=>{
  const f=await setup(t),feature=await create(f),sub=await create(f,'Subfeature',{parent:feature.item.id},'sub'),bug=await create(f,'Bug',{parent:sub.item.id},'bug');
  const actual=await f.adapter.readItem(feature.item.id),before=snapshot(actual);const proof=await closureEvidence(f,actual);f.adapter.runCommand=proof.runCommand;
- const req={...request('transition',{...before,status:'Done','lifecycle-phase':'Complete',labels:[id(115),id(200)]},before,feature.item.id),actor:'Product Manager',closure:proof.closure};
+ const req={...request('transition',{...before,status:'Done','lifecycle-phase':'Complete',labels:[id(115),id(200)]},before,feature.item.id),actor:'Product Manager',closure:proof.closure,delivery:proof.delivery};
  const invoke=name=>f.adapter.mutate(req,{receiptPath:path.join(f.root,name+'.json')});
  await assert.rejects(invoke('unfinished-sub'),/unfinished/);
  Object.assign(f.issues.get(sub.item.id),{status:'Done',labels:['Complete','Clowder Subfeature']});

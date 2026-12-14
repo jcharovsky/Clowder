@@ -46,9 +46,9 @@ test('partial DeliveryScope requires an exact record-approval digest and configu
 
 test('previous delivery evidence verifies the actual passed receipt, digest, and final PR head',async t=>{
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'clowder-delivery-scope-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
-  const receipt={'schema-version':1,kind:'clowder-ready-for-merge-receipt',result:'passed','reviewed-code-head':head,'final-pull-request-head':'b'.repeat(40),'pull-request':pullRequest};
+  const receipt={'schema-version':1,kind:'clowder-ready-for-merge-receipt',result:'passed','reviewed-code-head':head,'final-pull-request-head':'b'.repeat(40),'pull-request':pullRequest,'tracker-provider':'linear','tracker-id':'LIN-1'};
   const receiptSource=JSON.stringify(receipt)+'\n';await fs.writeFile(path.join(directory,'receipt.json'),receiptSource);
-  const scope=complete();scope.evidence[0]={id:'LIN-1',implemented:true,tested:true,'previously-verified':{head,receipt:'receipt.json','receipt-sha256':createHash('sha256').update(receiptSource).digest('hex')},ci:{status:'passed',head}};
+  const scope=complete();scope.evidence[0]={id:'LIN-1',implemented:true,tested:true,'previously-verified':{head,receipt:'receipt.json','receipt-sha256':createHash('sha256').update(receiptSource).digest('hex'),'receipt-comment':`${pullRequest}#issuecomment-42`},ci:{status:'passed',head}};
   const scopeFile=path.join(directory,'DELIVERY_SCOPE.json');await fs.writeFile(scopeFile,JSON.stringify(scope)+'\n');
   assert.equal((await validateScopeFile(scopeFile,context)).mode,'complete');
   await fs.writeFile(path.join(directory,'receipt.json'),JSON.stringify({...receipt,result:'failed'})+'\n');

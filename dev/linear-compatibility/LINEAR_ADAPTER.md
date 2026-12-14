@@ -133,7 +133,22 @@ Receipts follow [`linear-mutation-receipt.schema.json`](../../schemas/linear-mut
 
 `DELIVERY_SCOPE.json` is the versioned pre-merge contract for complete and explicitly authorized partial delivery. `scripts/check-delivery.sh` validates its schema, exact Feature and native-descendant coverage, current Reviewer and CI heads, and the pull-request binding. On Linear, descendant coverage is independently reread through the adapter's unfiltered native-parent projection. A managed Linear Feature must bind the artifact in its manifest as `feature.delivery-scope: DELIVERY_SCOPE.json`; earlier gates ignore that field unless `--delivery-scope` is explicitly supplied.
 
-The default mode is `complete`, with no deferred IDs. `partial` requires `approval`, the exact scope digest recorded by `record-approval.sh --approval merge --delivery-scope`, and an approved actor matching configured `approvals.merge-owner`. Previous evidence is accepted only when its digest points to a regular non-symbolic passed Ready for Merge receipt whose reviewed head, final PR head, and public PR URL are present. An agent-supplied boolean or an unbound current-head field is not approval evidence.
+The default mode is `complete`, with no deferred IDs. `partial` requires `approval`, the exact scope digest recorded by `record-approval.sh --approval merge --delivery-scope`, and an approved actor matching configured `approvals.merge-owner`. Previous evidence is accepted only when its digest points to a regular non-symbolic passed Ready for Merge receipt whose reviewed head, final PR head and public PR URL are present. An agent-supplied boolean or an unbound current-head field is not approval evidence.
+
+After the GitHub merge, `scripts/reconcile-delivery.mjs` is the only postmerge entry point. It reads the bound `DELIVERY_SCOPE.json` and the trusted Feature manifest, verifies the passed Ready for Merge receipt and its unchanged published comment, confirms that GitHub reports the exact final PR head and an integrated merge commit, then rereads the complete native Linear graph before writing. It closes included leaves before parents through the Linear adapter and emits an external reconciliation receipt only after every changed issue is reread. A partial scope can close only included cards whose native children are included and already complete. An included parent with deferred native children is rejected before any write. Deferred cards and an unfinished Feature remain open.
+
+The command requires an external merge receipt, its published GitHub comment URL and an external output receipt path:
+
+```sh
+scripts/reconcile-delivery.mjs \
+  --repo /path/to/consumer \
+  --scope /path/to/consumer/docs/features/TEAM-123-name/DELIVERY_SCOPE.json \
+  --merge-receipt /path/to/ready-for-merge.json \
+  --receipt-comment https://github.com/owner/repo/pull/123#issuecomment-456 \
+  --receipt /path/to/reconciliation.json
+```
+
+The command is replayable with the same delivery identity. It accepts a previously verified issue only when its prior receipt is digest-bound, references the issue and the prior reviewed head and has a pull-request-bound receipt comment. A different PR head is therefore valid historical evidence, while an invented completion marker, stale scope, unmerged PR, missing merge commit or repository-head mismatch fails closed before a new mutation.
 
 This is a recoverable serial transaction. MCP does not provide compare-and-swap. Exactly one Active Owner and exclusive adapter writes remain required. If a process dies leaving the lock, first confirm that process and its bridge have stopped, inspect the identity-only journal and provider records, then remove only the stale lock directory and retry the identical request. Never clear an unresolved creation journal or invent a new mutation ID to bypass ambiguity.
 
