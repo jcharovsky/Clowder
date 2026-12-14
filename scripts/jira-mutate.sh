@@ -243,7 +243,7 @@ validate_card_structure() {
       [[ "$actual_linked_parent" == "$linked_parent" ]] || mutation_die "linked Child parent differs from request: expected $linked_parent, found ${actual_linked_parent:-missing}"
       case "$work_type" in
         Feature|Chore) [[ "$actual_linked_type" == Epic ]] || mutation_die "$work_type linked parent must be an Epic, found ${actual_linked_type:-missing}" ;;
-        Subfeature) [[ "$actual_linked_type" == Feature ]] || mutation_die "Subfeature linked parent must be a Feature, found ${actual_linked_type:-missing}" ;;
+        Subfeature) [[ "$actual_linked_type" =~ ^(Feature|Chore)$ ]] || mutation_die "Subfeature linked parent must be a Feature or Chore, found ${actual_linked_type:-missing}" ;;
         Bug) [[ "$actual_linked_type" == Subfeature ]] || mutation_die "Bug linked parent must be a Subfeature, found ${actual_linked_type:-missing}" ;;
       esac
       ;;
@@ -291,7 +291,10 @@ validate_feature_closure() {
     | @tsv
   ' "$feature_file" > "$subfeatures_file"
 
-  [[ -s "$subfeatures_file" ]] || mutation_die 'cannot close Feature without at least 1 linked Subfeature'
+  if [[ ! -s "$subfeatures_file" ]]; then
+    [[ "$work_type" == Chore ]] && return 0
+    mutation_die 'cannot close Feature without at least 1 linked Subfeature'
+  fi
   duplicate_key="$(cut -f1 "$subfeatures_file" | sort | uniq -d | sed -n '1p')"
   [[ -z "$duplicate_key" ]] || mutation_die "Feature has a duplicate linked child: $duplicate_key"
 

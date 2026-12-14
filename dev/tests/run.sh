@@ -224,7 +224,7 @@ assert_contains "$unreviewed_skill_output" 'reviewed upstream skill hash is stal
 rm -f -- "$unreviewed_skill_file"
 
 grep -Fq 'Do not apply the upstream triage labels or state machine' "$ROOT/.codex/agents/product-manager.toml" || { printf '%s\n' 'Product Manager lacks the Jira skill adaptation' >&2; exit 1; }
-grep -Fq 'request a completed parent Feature transition directly from `To Do` to `Done`' "$ROOT/.codex/agents/product-manager.toml" || { printf '%s\n' 'Product Manager lacks direct parent Feature closure authority' >&2; exit 1; }
+grep -Fq 'request a completed root Feature or Chore transition directly from `To Do` to `Done`' "$ROOT/.codex/agents/product-manager.toml" || { printf '%s\n' 'Product Manager lacks direct root Feature or Chore closure authority' >&2; exit 1; }
 grep -Fq 'verify the published Ready for Merge receipt' "$ROOT/.codex/agents/product-manager.toml" || { printf '%s\n' 'Product Manager closure does not verify the durable merge receipt' >&2; exit 1; }
 grep -Fq 'publish the exact Ready for Merge receipt as a pull-request comment' "$ROOT/scripts/clowder-orchestrator" || { printf '%s\n' 'Orchestrator does not persist the Ready for Merge receipt' >&2; exit 1; }
 grep -Fq 'Require the Clowder `scripts/tracker-mutate.sh` request and receipt contract for every tracker issue creation, summary or description edit, decomposition relationship change, Lifecycle Phase change, and Status transition' "$ROOT/scripts/clowder-orchestrator" || { printf '%s\n' 'Orchestrator does not require deterministic Jira state mutations' >&2; exit 1; }

@@ -294,7 +294,7 @@ export class LinearAdapter {
     const decision=this.priorityDecision(request);
     check(op==='create'||decision.source!=='inherited','priority inheritance is valid only for creation');
     this.validateState(to,{allowHistoricalRecovery});await this.validateHierarchy(to);
-    if(to.status==='Done')await this.validateDeliveryProof(request,to);
+    if(op==='transition'&&to.status==='Done')await this.validateDeliveryProof(request,to);
     check(!reservedLinearMarker(to.description)&&!reservedLinearMarker(to.summary)&&!reservedLinearMarker(request.body??''),'reserved marker in user content');
     if(op==='create') {check(to.status==='To Do','create must enter To Do');this.validateMetadata(to,{creation:true});return;}
     this.validateState(from,{source:true,allowHistoricalRecovery});await this.validateHierarchy(from);

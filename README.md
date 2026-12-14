@@ -115,6 +115,14 @@ For local validation without external integrations:
 ```sh
 scripts/doctor.sh --repo /path/to/consumer --offline
 scripts/start-feature.sh --repo /path/to/consumer JIRA-123 feature-name --dry-run
+scripts/start-feature.sh --repo /path/to/consumer --work-type Chore JIRA-124 db-migration --dry-run
+```
+
+To reassign existing managed Jira or Linear cards to the configured `jira.user` or `linear.user`, generate a read-only preview outside the consumer repository and then apply that exact plan with durable external receipts:
+
+```sh
+node scripts/assignment-batch.mjs preview --repo /path/to/consumer --plan /tmp/assignment-plan.json [--allowlist /tmp/allowlist.json]
+node scripts/assignment-batch.mjs apply --repo /path/to/consumer --plan /tmp/assignment-plan.json --receipt-dir /tmp/assignment-receipts
 ```
 
 When Feature setup reports an existing branch, worktree, or artifact directory, inspect it without mutation:

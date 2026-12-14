@@ -172,7 +172,11 @@ function mutationID(plan, cardID) {
   return `assignment-${plan['batch-id']}-${safe}`.slice(0, 128);
 }
 
-export async function applyAssignmentPlan({plan, context = {}, readCard, applyAssignee, actor = 'Orchestrator'} = {}) {
+function actorForCard(snapshot, defaultActor) {
+  return ['Product Manager', 'Architect', 'Developer', 'Tester', 'Reviewer'].includes(snapshot?.status) ? snapshot.status : defaultActor;
+}
+
+export async function applyAssignmentPlan({plan, context = {}, readCard, applyAssignee, verifyReplay, actor = 'Orchestrator'} = {}) {
   validateAssignmentPlan(plan, context);
   check(typeof readCard === 'function', 'assignment apply requires a card reader');
   check(typeof applyAssignee === 'function', 'assignment apply requires a provider writer');
@@ -196,8 +200,17 @@ export async function applyAssignmentPlan({plan, context = {}, readCard, applyAs
     let current;
     try { current = await readCard(entry['card-id']); } catch { results.push({'card-id': entry['card-id'], status: 'unresolved', reason: 'card-read-failed'}); continue; }
     const currentSnapshot = cardSnapshot(current);
+    const id = mutationID(plan, entry['card-id']);
+    const entryActor = actorForCard(currentSnapshot, actor);
     if (currentSnapshot.assignee === plan['target-assignee'] && digest(preserveSnapshot(currentSnapshot)) === digest(preserveSnapshot(entry['expected-snapshot']))) {
-      results.push({'card-id': entry['card-id'], status: 'replayed'});
+      const verified = typeof verifyReplay === 'function'
+        ? await verifyReplay({card: current, entry, targetAssignee: plan['target-assignee'], mutationID: id, planDigest: plan['plan-digest'], actor: entryActor})
+        : null;
+      if (verified) {
+        results.push({'card-id': entry['card-id'], status: 'replayed', 'mutation-id': id, receipt: verified === true ? null : verified});
+        continue;
+      }
+      results.push({'card-id': entry['card-id'], status: 'unresolved', reason: 'stale-card-snapshot'});
       continue;
     }
     if (digest(currentSnapshot) !== entry['expected-snapshot-digest']) {
@@ -209,13 +222,8 @@ export async function applyAssignmentPlan({plan, context = {}, readCard, applyAs
       results.push({'card-id': entry['card-id'], status: 'unresolved', reason: 'consumer-provenance-not-proven'});
       continue;
     }
-    if (currentSnapshot.assignee === plan['target-assignee']) {
-      results.push({'card-id': entry['card-id'], status: 'replayed'});
-      continue;
-    }
-    const id = mutationID(plan, entry['card-id']);
     try {
-      const receipt = await applyAssignee({card: current, targetAssignee: plan['target-assignee'], mutationID: id, actor, planDigest: plan['plan-digest']});
+      const receipt = await applyAssignee({card: current, targetAssignee: plan['target-assignee'], mutationID: id, actor: entryActor, planDigest: plan['plan-digest']});
       const after = cardSnapshot(await readCard(entry['card-id']));
       if (after.assignee !== plan['target-assignee']) throw new Error('assignment target did not verify');
       if (digest(preserveSnapshot(after)) !== digest(preserveSnapshot(currentSnapshot))) throw new Error('assignment changed protected card state');
@@ -236,12 +244,19 @@ export async function applyAssignmentPlan({plan, context = {}, readCard, applyAs
   return {kind: 'clowder-assignment-result', 'schema-version': 1, provider: plan.provider, 'plan-digest': plan['plan-digest'], result, entries: results};
 }
 
+function logicalJiraDescription(description) {
+  const marker = creationMarker(description);
+  if (marker && description.endsWith(`\n\n${marker}`)) return description.slice(0, -(`\n\n${marker}`.length));
+  return description;
+}
+
 export function createJiraAssignmentRequest({card, targetAssignee, mutationID: id, actor = 'Orchestrator', reason = 'Apply reviewed configured-assignee plan.', evidence = ['assignment-plan'], nextAction = 'Verify the assignment receipt.'} = {}) {
   check(typeof card?.summary === 'string' && card.summary.length > 0, 'Jira assignment card summary is required');
   check(typeof card?.description === 'string' && card.description.length > 0, 'Jira assignment card description is required');
   check(typeof card?.key === 'string' || typeof card?.identifier === 'string', 'Jira assignment card key is required');
   const key = card.key ?? card.identifier;
-  const from = {summary: card.summary, description: card.description, assignee: card.assignee ?? null};
+  const description = logicalJiraDescription(card.description);
+  const from = {summary: card.summary, description, assignee: card.assignee ?? null};
   const to = {...from, assignee: targetAssignee};
   return {
     'schema-version': 1,
@@ -260,6 +275,7 @@ export async function applyLinearAssignmentPlan({adapter, ...options} = {}) {
   return applyAssignmentPlan({
     ...options,
     readCard: id => adapter.readItem(id),
+    verifyReplay: options.verifyReplay ?? (async ({entry, targetAssignee, mutationID: id, planDigest}) => verifyLinearReceipt(options.receiptPath(id), {cardID: entry['card-id'], targetAssignee, mutationID: id, planDigest})),
     applyAssignee: async ({card, targetAssignee, mutationID: id, actor, planDigest}) => {
       const preview = await adapter.previewMetadata(card.id ?? card.identifier, {assignee: targetAssignee}, card);
       return adapter.applyMetadata(preview, {actor, mutationId: id, receiptPath: options.receiptPath(id), reason: 'Apply reviewed configured-assignee plan.', evidence: [`assignment-plan:${planDigest}`]});
@@ -272,7 +288,7 @@ export async function applyJiraAssignmentPlan({mutate, ...options} = {}) {
   return applyAssignmentPlan({
     ...options,
     readCard: options.readCard,
-    applyAssignee: async ({card, targetAssignee, mutationID: id, actor}) => mutate(createJiraAssignmentRequest({card, targetAssignee, mutationID: id, actor}))
+    applyAssignee: async ({card, targetAssignee, mutationID: id, actor, planDigest}) => mutate(createJiraAssignmentRequest({card, targetAssignee, mutationID: id, actor, evidence: [`assignment-plan:${planDigest}`]}))
   });
 }
 
@@ -347,7 +363,7 @@ function consumerScope(config, provider) {
 }
 
 function sourceConfigDigest(config, provider) {
-  return digest({provider, tracker: config.tracker, provider: config[provider], repository: config.github?.repository});
+  return digest({provider, tracker: config.tracker, providerConfig: config[provider], repository: config.github?.repository});
 }
 
 function creationMarker(description) {
@@ -377,10 +393,14 @@ async function enumerateLinear({repo, config, scope}) {
 }
 
 function jiraDescription(value) {
-  if (typeof value === 'string') return value;
+  if (typeof value === 'string') return value.replace(/\n$/, '');
   if (!value || typeof value !== 'object') return '';
   if (value.type === 'text') return value.text ?? '';
-  if (Array.isArray(value.content)) return value.content.map(jiraDescription).join('');
+  if (value.type === 'hardBreak') return '\n';
+  if (Array.isArray(value.content)) {
+    const body = value.content.map(jiraDescription).join('');
+    return ['paragraph', 'heading'].includes(value.type) ? `${body}\n` : body;
+  }
   return '';
 }
 
@@ -449,6 +469,33 @@ function stripProviderEnvelope(card) {
   return state;
 }
 
+async function readDurableReceipt(receiptPath) {
+  try {
+    return JSON.parse(await readPlain(receiptPath));
+  } catch {
+    return null;
+  }
+}
+
+async function verifyJiraReceipt(receiptPath, {cardID, targetAssignee, mutationID: id, planDigest}) {
+  const receipt = await readDurableReceipt(receiptPath);
+  if (!object(receipt) || receipt.kind !== 'clowder-jira-mutation-receipt' || receipt.result !== 'passed') return null;
+  if (receipt['mutation-id'] !== id || receipt.operation !== 'edit' || receipt.card?.key !== cardID) return null;
+  if (receipt.after?.assignee !== targetAssignee) return null;
+  if (!Array.isArray(receipt.change?.evidence) || !receipt.change.evidence.includes(`assignment-plan:${planDigest}`)) return null;
+  return {receipt: receiptPath, mode: 'replayed', card: cardID};
+}
+
+async function verifyLinearReceipt(receiptPath, {cardID, targetAssignee, mutationID: id, planDigest}) {
+  const receipt = await readDurableReceipt(receiptPath);
+  if (!object(receipt) || receipt.kind !== 'clowder-linear-mutation-receipt' || receipt.result !== 'passed') return null;
+  if (receipt['mutation-id'] !== id || receipt.operation !== 'edit') return null;
+  if (receipt.item?.identifier !== cardID && receipt.item?.id !== cardID) return null;
+  if (receipt.target?.assignee !== targetAssignee) return null;
+  if (!Array.isArray(receipt.evidence) || !receipt.evidence.includes(`assignment-plan:${planDigest}`)) return null;
+  return receipt;
+}
+
 async function applyLinearCLI({consumer, plan, receiptDir}) {
   const adapter = new LinearAdapter({repo: consumer.repo, config: consumer.config.linear});
   await adapter.discoverScope();
@@ -462,6 +509,7 @@ async function applyLinearCLI({consumer, plan, receiptDir}) {
   return applyAssignmentPlan({
     plan,
     readCard,
+    verifyReplay: async ({entry, targetAssignee, mutationID: id, planDigest}) => verifyLinearReceipt(path.join(receiptDir, `${id}.json`), {cardID: entry['card-id'], targetAssignee, mutationID: id, planDigest}),
     applyAssignee: async ({card, targetAssignee, mutationID: id, actor, planDigest}) => {
       const expected = stripProviderEnvelope(card);
       const preview = await adapter.previewMetadata(expected.id, {assignee: targetAssignee}, expected);
@@ -487,8 +535,9 @@ async function applyJiraCLI({consumer, plan, receiptDir}) {
     return await applyAssignmentPlan({
       plan,
       readCard,
-      applyAssignee: async ({card, targetAssignee, mutationID: id, actor}) => {
-        const request = createJiraAssignmentRequest({card, targetAssignee, mutationID: id, actor});
+      verifyReplay: async ({entry, targetAssignee, mutationID: id, planDigest}) => verifyJiraReceipt(path.join(receiptDir, `${id}.json`), {cardID: entry['card-id'], targetAssignee, mutationID: id, planDigest}),
+      applyAssignee: async ({card, targetAssignee, mutationID: id, actor, planDigest}) => {
+        const request = createJiraAssignmentRequest({card, targetAssignee, mutationID: id, actor, evidence: [`assignment-plan:${planDigest}`]});
         const requestPath = path.join(tempRoot, `${id}.request.json`);
         await writeExternalJSON(requestPath, request);
         const receiptPath = path.join(receiptDir, `${id}.json`);

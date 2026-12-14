@@ -171,7 +171,7 @@ validate_card() {
     actual_parent_type="$(jq -r --arg link_type "$jira_link_type" '.fields.issuelinks[] | select(.type.name == $link_type and .outwardIssue != null) | .outwardIssue.fields.issuetype.name // empty' "$card_file")"
     case "$work_type" in
       Feature|Chore) [[ "$actual_parent_type" == Epic ]] || relationship_die "$work_type linked parent is not an Epic" ;;
-      Subfeature) [[ "$actual_parent_type" == Feature ]] || relationship_die 'Subfeature linked parent is not a Feature' ;;
+      Subfeature) [[ "$actual_parent_type" =~ ^(Feature|Chore)$ ]] || relationship_die 'Subfeature linked parent is not a Feature or Chore' ;;
       Bug) [[ "$actual_parent_type" == Subfeature ]] || relationship_die 'Bug linked parent is not a Subfeature' ;;
     esac
   fi
@@ -194,7 +194,12 @@ validate_parent_card() {
   actual_type="$(jq -r '.fields.issuetype.name // empty' "$parent_file")"
   actual_stage="$(jq -r '.fields.parent["key"] // empty' "$parent_file")"
   actual_stage_type="$(jq -r '.fields.parent.fields.issuetype.name // empty' "$parent_file")"
-  [[ "$actual_type" == "$expected_parent_type" ]] || relationship_die "$work_type linked parent must be a $expected_parent_type, found ${actual_type:-missing}"
+  case "$work_type" in
+    Feature|Chore) [[ "$actual_type" == Epic ]] || relationship_die "$work_type linked parent must be an Epic, found ${actual_type:-missing}" ;;
+    Subfeature) [[ "$actual_type" =~ ^(Feature|Chore)$ ]] || relationship_die "Subfeature linked parent must be a Feature or Chore, found ${actual_type:-missing}" ;;
+    Bug) [[ "$actual_type" == Subfeature ]] || relationship_die "Bug linked parent must be a Subfeature, found ${actual_type:-missing}" ;;
+    *) [[ "$actual_type" == "$expected_parent_type" ]] || relationship_die "$work_type linked parent must be a $expected_parent_type, found ${actual_type:-missing}" ;;
+  esac
   [[ "$actual_stage" == "$stage_parent" && "$actual_stage_type" == Stage ]] || relationship_die 'linked parent belongs to a different or invalid Stage'
 }
 

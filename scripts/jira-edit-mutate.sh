@@ -209,7 +209,7 @@ validate_structure() {
       [[ "$actual_parent" == "$linked_parent" ]] || edit_die "linked Child parent differs from request: expected $linked_parent, found ${actual_parent:-missing}"
       case "$work_type" in
         Feature|Chore) [[ "$actual_parent_type" == Epic ]] || edit_die "$work_type linked parent is not an Epic" ;;
-        Subfeature) [[ "$actual_parent_type" == Feature ]] || edit_die 'Subfeature linked parent is not a Feature' ;;
+        Subfeature) [[ "$actual_parent_type" =~ ^(Feature|Chore)$ ]] || edit_die 'Subfeature linked parent is not a Feature or Chore' ;;
         Bug) [[ "$actual_parent_type" == Subfeature ]] || edit_die 'Bug linked parent is not a Subfeature' ;;
       esac
       ;;

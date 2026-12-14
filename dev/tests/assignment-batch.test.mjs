@@ -59,19 +59,28 @@ test('applies only assignee changes, rejects stale cards, and recovers determini
     entries: [...cards.values()]
   });
   const writes = [];
+  const receipts = new Map();
   const readCard = async id => structuredClone(cards.get(id));
   const applyAssignee = async ({card, targetAssignee, mutationID}) => {
     writes.push({id: card.identifier, mutationID});
     cards.get(card.identifier).assignee = targetAssignee;
-    return {receipt: `receipt:${card.identifier}`};
+    const receipt = {receipt: `receipt:${card.identifier}`, mutationID};
+    receipts.set(mutationID, receipt);
+    return receipt;
   };
-  const result = await applyAssignmentPlan({plan, readCard, applyAssignee});
+  const verifyReplay = async ({mutationID}) => receipts.get(mutationID) ?? null;
+  const result = await applyAssignmentPlan({plan, readCard, applyAssignee, verifyReplay});
   assert.equal(result.result, 'passed');
   assert.deepEqual(result.entries.map(entry => entry.status), ['changed', 'changed', 'changed']);
   assert.equal(writes.length, 3);
   assert.equal(writes[0].mutationID, `assignment-${plan['batch-id']}-TEAM-1`);
-  const replay = await applyAssignmentPlan({plan, readCard, applyAssignee});
+  const replay = await applyAssignmentPlan({plan, readCard, applyAssignee, verifyReplay});
   assert.deepEqual(replay.entries.map(entry => entry.status), ['replayed', 'replayed', 'replayed']);
+  assert.equal(writes.length, 3);
+
+  const outOfBand = await applyAssignmentPlan({plan, readCard, applyAssignee, verifyReplay: async () => null});
+  assert.equal(outOfBand.result, 'partial');
+  assert.deepEqual(outOfBand.entries.map(entry => entry.reason), ['stale-card-snapshot', 'stale-card-snapshot', 'stale-card-snapshot']);
   assert.equal(writes.length, 3);
 
   const staleCards = new Map([['TEAM-1', base('TEAM-1', {status: 'Developer'})]]);

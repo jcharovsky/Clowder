@@ -189,12 +189,11 @@ if [[ -n "$linked_parent" ]]; then
   read_card "$linked_parent" "$linked_parent_file"
   actual_parent_type="$(jq -r '.fields.issuetype.name // empty' "$linked_parent_file")"
   case "$work_type" in
-    Feature|Chore) expected_parent_type=Epic ;;
-    Subfeature) expected_parent_type=Feature ;;
-    Bug) expected_parent_type=Subfeature ;;
-    *) expected_parent_type='' ;;
+    Feature|Chore) [[ "$actual_parent_type" == Epic ]] || entity_die "$work_type linked parent must be an Epic, found ${actual_parent_type:-missing}" ;;
+    Subfeature) [[ "$actual_parent_type" =~ ^(Feature|Chore)$ ]] || entity_die "Subfeature linked parent must be a Feature or Chore, found ${actual_parent_type:-missing}" ;;
+    Bug) [[ "$actual_parent_type" == Subfeature ]] || entity_die "Bug linked parent must be a Subfeature, found ${actual_parent_type:-missing}" ;;
+    *) [[ -z "$actual_parent_type" ]] || entity_die "$work_type linked parent is invalid: ${actual_parent_type:-missing}" ;;
   esac
-  [[ "$actual_parent_type" == "$expected_parent_type" ]] || entity_die "$work_type linked parent must be a $expected_parent_type, found ${actual_parent_type:-missing}"
   actual_parent_stage="$(jq -r '.fields.parent["key"] // empty' "$linked_parent_file")"
   [[ "$actual_parent_stage" == "$stage_parent" ]] || entity_die "linked parent belongs to a different Stage: ${actual_parent_stage:-missing}"
 fi
