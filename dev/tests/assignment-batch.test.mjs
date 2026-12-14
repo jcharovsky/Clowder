@@ -80,6 +80,22 @@ test('applies only assignee changes, rejects stale cards, and recovers determini
   assert.equal(stale.entries[0].reason, 'stale-card-snapshot');
 });
 
+test('rereads already-matched entries and rejects assignee drift before reporting success', async () => {
+  const preview = base('TEAM-9', {assignee: 'user:new'});
+  const plan = buildAssignmentPlan({
+    provider: 'linear', consumerScope: scope, sourceConfigDigest: configDigest, targetAssignee: 'user:new', generatedAt: '2026-12-14T12:00:00.000Z', entries: [preview]
+  });
+  let reads = 0;
+  const result = await applyAssignmentPlan({
+    plan,
+    readCard: async () => { reads += 1; return base('TEAM-9', {assignee: 'user:other'}); },
+    applyAssignee: async () => { throw new Error('already-matched drift must not write'); }
+  });
+  assert.equal(reads, 1);
+  assert.equal(result.result, 'partial');
+  assert.equal(result.entries[0].reason, 'stale-card-snapshot');
+});
+
 test('constructs an exact-key Jira edit that changes only the native assignee', () => {
   const request = createJiraAssignmentRequest({
     card: {key: 'FIX-42', 'work-type': 'Feature', 'stage-parent': 'FIX-1', 'linked-parent': 'FIX-2', summary: 'Summary', description: 'Description', assignee: 'account:1'},
