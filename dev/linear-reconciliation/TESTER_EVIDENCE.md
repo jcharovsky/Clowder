@@ -294,3 +294,44 @@ La regresión histórica reproduce D-005 y falla cerrada antes de cualquier muta
 ### NEXT_GATE
 
 Tester debe repetir el foco F4 y confirmar D-005 y el guard directo contra un head nuevo. Reviewer permanece bloqueado hasta ese resultado.
+
+## Retest independiente de remediación
+
+| Campo | Valor |
+| --- | --- |
+| STATUS | F2, F3 y F4 focales aceptados en `1fb3bd0839a0ba70575ac19120749583fe763eae`. El bloqueo D-005 queda cerrado. |
+| Entorno | Fixtures locales y charter determinista. Sin `.env`, OAuth, servicios live, APIs remotas, commits, push ni delegación. |
+| OUTPUTS | Evidencia agregada por Tester. No se modificó código de producto ni fixtures. |
+
+### EVIDENCE
+
+- `CLOWDER_LINEAR_LIVE=0 node --test dev/tests/linear-delivery-scope.test.mjs dev/tests/linear-delivery-reconciliation.test.mjs`: 10 pasaron, 0 fallaron.
+- El caso `historical partial evidence rejects an issue listed as both included and deferred` pasó y rechazó la intersección antes de cualquier reconciliación.
+- El caso `a direct child Done transition still requires the verified merged PR proof` pasó. Un PR `OPEN` sin `mergeCommit` fue rechazado antes de `save_issue` o `save_comment`, y el child permaneció en `Reviewer`.
+- El charter `disposable native charter traverses planning, issue hierarchy, all player states and verified cleanup` pasó, 1 de 1, en `4.7 s`. La limpieza del fixture fue verificada.
+- El foco F4 completo, incluyendo entrega completa, parcial, replay, tampering, heads previos, particiones y child directo, quedó en verde.
+- Las mutaciones observadas en el charter fueron exclusivamente del `fakeTool` local. No hubo escrituras remotas. `git diff --check` pasó y el worktree permanece limpio antes de anexar este registro.
+
+### DECISIONS
+
+- D-005 queda cerrado. El guard compartido y la regresión rechazan receipts históricos con intersección entre `included` y `deferred`.
+- El guard independiente de transición directa confirma que ningún child puede pasar a `Done` sin prueba de PR mergeado verificada.
+- El charter fixture ya cubre la ruta de cinco estados y la limpieza determinista. El charter live sigue sujeto a sus prerrequisitos externos.
+
+### ASSUMPTIONS
+
+- El resultado del charter fixture no sustituye la prueba live en un proyecto Linear descartable autorizado.
+- El Orchestrator ejecuta la validación completa por separado, por lo que este retest conserva foco independiente y acotado.
+
+### RISKS
+
+- No se observan bloqueantes en el foco solicitado.
+- La ausencia de un proyecto live con los siete estados canónicos continúa siendo una limitación externa.
+
+### QUESTIONS
+
+- Ninguna para el retest focal.
+
+### NEXT_GATE
+
+Reviewer puede evaluar el head `1fb3bd0`, sujeto a la validación completa del Orchestrator y a la documentación de la limitación live.
