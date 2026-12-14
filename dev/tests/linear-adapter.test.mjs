@@ -347,7 +347,7 @@ test('planning objects, unknown request fields and unauthorized comment markers 
 });
 test('documented creation example satisfies the strict public request schema',async()=>{
  const {readFile}=await import('node:fs/promises');const {default:Ajv}=await import('ajv/dist/2020.js');
- const doc=await readFile(new URL('../linear-compatibility/LINEAR_ADAPTER.md',import.meta.url),'utf8');const source=JSON.parse(await readFile(new URL('../../schemas/linear-mutation-request.schema.json',import.meta.url),'utf8'));
+ const doc=await readFile(new URL('../../TRACKER_RULES.md',import.meta.url),'utf8');const source=JSON.parse(await readFile(new URL('../../schemas/linear-mutation-request.schema.json',import.meta.url),'utf8'));
  const sample=JSON.parse(doc.match(/```json\n([\s\S]*?)\n```/)[1]);assert.equal(new Ajv({strict:true}).compile(source)(sample),true);
 });
 test('native project display ID and separate UUID normalize to the mutation scope',async t=>{

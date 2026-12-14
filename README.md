@@ -14,7 +14,7 @@ The current implementation provides the project contract, role definitions, arti
 
 ## Install Clowder
 
-Install **Node.js** and Python 3.11 or newer before installing Clowder. Receipt publication requires POSIX directory descriptors, no-follow opens, and exclusive hard links. Installation and doctor check these capabilities and reject unsupported runtimes. See [receipt publication](dev/linear-compatibility/RECEIPT_PUBLICATION.md) for filesystem guarantees.
+Install **Node.js** and Python 3.11 or newer before installing Clowder. Receipt publication requires POSIX directory descriptors, no-follow opens, and exclusive hard links. Installation and doctor check these capabilities and reject unsupported runtimes. See [receipt publication](dev/ARCHITECTURE.md#external-receipt-publication) for filesystem guarantees.
 
 Install the **pinned Node.js runtime dependencies**, 5 role definitions, native Clowder skills, and 16 bundled upstream skills into the user Codex directory, after reviewing the proposed changes:
 
@@ -65,15 +65,15 @@ Production setup validates existing Linear configuration without provisioning pr
 
 - An existing project associated with the configured team.
 - The exact team states `To Do`, `Product Manager`, `Architect`, `Developer`, `Tester`, `Reviewer`, and `Done`. Default `Todo` does not satisfy this contract.
-- A dedicated Lifecycle Phase label group with every canonical phase label from [the adapter contract](dev/linear-compatibility/LINEAR_ADAPTER.md).
+- A dedicated Lifecycle Phase label group with every canonical phase label from [the tracker contract](TRACKER_RULES.md#canonical-phase-labels).
 - A distinct work-type group with `Clowder Feature`, `Clowder Subfeature`, and `Clowder Bug`. Add `Chore: Clowder Chore` to `linear.type-labels` to enable the independent Chore root. The optional map selects other unique names or UUIDs. Unrelated labels, including default `Feature` and `Bug`, remain preserved.
 - An eligible human assignee in `linear.user`. Every new managed issue has a native priority from 1 to 4.
-- A milestone for Epic grouping when `linear.milestone-policy` is `required`. The `optional` policy allows Features without milestones. Product Manager creates and refines milestones through the [typed planning mutation path](dev/linear-compatibility/LINEAR_PLANNING.md).
+- A milestone for Epic grouping when `linear.milestone-policy` is `required`. The `optional` policy allows Features without milestones. Product Manager creates and refines milestones through the [typed planning mutation path](TRACKER_RULES.md#linear-planning-mutations).
 - An enabled Codex MCP server named `linear` using `https://mcp.linear.app/mcp`, with `linear.integration: mcp` and the same `linear.mcp-endpoint` in the project configuration.
 
 Run `scripts/doctor.sh --repo /path/to/product --offline` for local configuration checks, then run it without `--offline` to validate endpoint, authentication, project/team membership, milestones, states, and both managed label groups. Required label groups and children must be active. Retired or archived managed labels fail readiness without automatic restore or provisioning. Unrelated historical labels already present on issues are preserved. A missing prerequisite or unsupported experimental Codex app-server protocol fails with remediation. ACLI is not checked or invoked for Linear.
 
-Feature setup accepts `linear:TEAM-123` or the configured provider's public identifier. Linear setup, including `--dry-run`, reads the issue and validates native scope. It creates `TRACKER_FEATURE.md` and a manifest with provider, public ID, and project/team binding. Jira setup retains `JIRA_FEATURE.md`. See [the adapter contract](dev/linear-compatibility/LINEAR_ADAPTER.md) for requests, reads, recovery, and closure evidence.
+Feature setup accepts `linear:TEAM-123` or the configured provider's public identifier. Linear setup, including `--dry-run`, reads the issue and validates native scope. It creates `TRACKER_FEATURE.md` and a manifest with provider, public ID, and project/team binding. Jira setup retains `JIRA_FEATURE.md`. See [the tracker contract](TRACKER_RULES.md#linear-issue-adapter-contract) for requests, reads, recovery, and closure evidence.
 
 ### Jira Requirements
 

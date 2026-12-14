@@ -61,7 +61,7 @@ for(const planning of [false,true])test(`${planning?'planning':'issue'} failed p
 for(const oracle of ['gate-race','gate-directory'])test(`Ready for Merge rejects ${oracle} and reports ok:false`,()=>{
  const root=path.resolve(import.meta.dirname,'../..');
  const env={...process.env};delete env.NODE_TEST_CONTEXT;
- const output=execFileSync(process.execPath,[path.join(root,'dev/linear-compatibility/tester-evidence',oracle+'.mjs'),root],{cwd:root,env,encoding:'utf8',timeout:120000});
+ const output=execFileSync(process.execPath,[path.join(root,'dev/tests/fixtures',oracle+'.mjs'),root],{cwd:root,env,encoding:'utf8',timeout:120000});
  const report=output.split('\n').find(line=>line.startsWith('{'));
  assert.ok(report,'gate oracle returned its publication report');
  const result=JSON.parse(report);
