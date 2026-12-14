@@ -9,9 +9,9 @@
 
 ## Scope and baseline
 
-The Linear portion of the configured-user request is already covered by feat/linear-compatibility. The project schema accepts an optional human linear.user, Doctor validates active team membership, new managed issues receive that assignee and an explicit priority, and the adapter rereads the result. Linear native hierarchy, delivery scope, recovery, and post-merge reconciliation remain governed by the existing compatibility contract. This Feature must not duplicate or fork those behaviors.
+The Linear creation portion of the configured-user request is already covered by feat/linear-compatibility. The project schema accepts an optional human linear.user, Doctor validates active team membership, new managed issues receive that assignee and an explicit priority, and the adapter rereads the result. Linear native hierarchy, delivery scope, recovery, and post-merge reconciliation remain governed by the existing compatibility contract. This Feature must not duplicate or fork those behaviors.
 
-The remaining scope extends the same contract to Jira and completes the provider-neutral Chore type. Jira currently needs a configured human assignee, eligibility checks, assignment on new cards, and an explicit reconciliation path for existing managed cards. The implementation must first verify what the installed ACLI supports for assigning and rereading work items. Its current help output exposes work-item creation and assignment through the account context but does not expose a dedicated user-discovery command. That gap is a technical validation item for Architect and must not be treated as evidence of eligibility.
+The remaining scope extends the same contract to Jira and adds batch preview and apply for existing managed cards in both providers. Linear Compatibility's post-merge delivery reconciliation and individual metadata preview do not satisfy this assignment-change workflow. The implementation must first verify what the installed ACLI supports for assigning and rereading work items. Its current help output exposes work-item creation and assignment through the account context but does not expose a dedicated user-discovery command. That gap is a technical validation item for Architect and must not be treated as evidence of eligibility.
 
 ## Problem
 
@@ -28,19 +28,19 @@ The configured account has no Clowder approval or execution authority. To Do rem
 - A provider configuration can contain one human user reference. Existing configurations without that field remain readable and require migration before managed writes.
 - Live Doctor verifies provider-specific eligibility without changing tracker state. Offline Doctor distinguishes local syntax and scope checks from live account validation.
 - Jira creation assigns the configured account and rereads the native assignee. Linear keeps its existing verified behavior.
-- A preview identifies managed cards that already match, need assignment, or cannot be proven to belong to this consumer. A legacy card can enter the scope only through an explicit exact-identifier confirmation with durable reason and evidence.
-- Apply rereads configuration, identity, provenance, scope, and expected assignee before each write. It changes only the native assignee and verifies the result.
-- Completed cards remain Done with their existing Lifecycle Phase. Archived or uneditable cards are reported as unresolved.
+- A provider-neutral preview identifies existing managed cards that already match, need assignment, or cannot be proven to belong to this consumer. It covers Jira and Linear, including completed cards. A legacy card can enter the scope only through an explicit exact-identifier confirmation with durable reason and evidence.
+- Provider-neutral apply rereads configuration, identity, provenance, scope, and expected assignee before each write. It changes only the native assignee and verifies the result. It reuses each provider's existing mutation and receipt contract.
+- Completed cards remain Done with their existing Lifecycle Phase in both providers. Archived or uneditable cards are reported as unresolved.
 - A canonical Chore value is independent of Status and Lifecycle Phase. Jira maps it to its native issue type. Linear maps it through the configured work-type label group. Existing Feature, Subfeature, and Bug mappings remain valid and unrelated labels are preserved.
 - Chore is an independent maintenance work item, never a Subfeature. It uses the same branch, artifact, testing, review, merge, and closure gates as a Feature. Examples include a Jira-to-Linear migration and a database migration.
 
 ## Acceptance outcomes
 
-- [ ] A1. Existing Linear assignment, priority, hierarchy, delivery scope, and reconciliation tests remain green while the shared configuration and documentation adopt this scope.
+- [ ] A1. Existing Linear creation assignment, priority, hierarchy, delivery scope, and post-merge reconciliation tests remain green while this Feature adds the separate batch assignment workflow.
 - [ ] A2. Jira configuration persists an explicit account reference, and live Doctor distinguishes unknown, inactive, ambiguous, unavailable, and eligible accounts without exposing credentials or mutating Jira.
 - [ ] A3. New Jira cards receive the configured assignee for every supported card type. The request, reread, receipt, and retry path prove the assignment and prevent duplicate cards after uncertainty.
-- [ ] A4. Preview and apply support existing managed Jira cards, including completed cards, with positive consumer-scope evidence, expected-state checks, durable receipts, idempotent replay, and unresolved-card reporting.
-- [ ] A5. Assignment changes preserve Status, Active Owner, Lifecycle Phase, content, labels, hierarchy, Resources, and handoff or closure evidence. A concurrent assignee or scope change blocks the apply before writing.
+- [ ] A4. Preview and apply support existing managed Jira and Linear cards, including completed cards, with positive consumer-scope evidence, expected-state checks, durable receipts, idempotent replay, and unresolved-card reporting. Changing user requires a new preview and explicit apply.
+- [ ] A5. Assignment changes preserve Status, Active Owner, Lifecycle Phase, content, labels, hierarchy, Resources, and handoff or closure evidence in both providers. A concurrent assignee or scope change blocks the apply before writing.
 - [ ] A6. Jira and Linear recognize exactly one canonical Chore value, validate its provider mapping, preserve existing canonical types and unrelated labels, and reject missing or ambiguous mappings before provider writes.
 - [ ] A7. A Chore can be created and assigned as an independent maintenance work item, then pass the ordinary Clowder testing, review, merge, and closure gates without an authority bypass.
 - [ ] A8. README, Doctor help, provider contracts, schemas, role guidance, deterministic fixtures, Jira regressions, and Linear regressions describe and verify the final behavior.
@@ -58,7 +58,7 @@ The configured account has no Clowder approval or execution authority. To Do rem
 
 Configurations without user remain readable. Adding or changing the field produces no remote mutation until the operator applies a reviewed preview. A failed, uncertain, or partially completed apply records the affected IDs and supports replay without overwriting newer assignees. Reverting the implementation leaves provider cards unchanged and requires rerunning the local regression suite.
 
-Existing Linear behavior is accepted as baseline evidence from the reconciliation work. New tests must prove that the Jira slice does not weaken Linear or Jira compatibility.
+Existing Linear creation and post-merge behavior is accepted as baseline evidence from the reconciliation work. New tests must add and independently verify the Linear batch assignment workflow, while proving that the Jira slice does not weaken Linear or Jira compatibility.
 
 ## Non-goals
 
@@ -73,5 +73,5 @@ Existing Linear behavior is accepted as baseline evidence from the reconciliatio
 1. Architect verifies Jira assignment, reread, user eligibility, and native Chore support in the installed ACLI and records any provider limitation.
 2. Developer implements the shared Jira configuration and assignment contract, preserving the existing Linear seams.
 3. Developer adds provider-neutral Chore mapping as an independent maintenance work item with Feature-equivalent gates.
-4. Tester verifies new-card assignment, preview and apply, concurrency and replay, Chore mapping, and Jira regressions independently.
+4. Tester verifies new-card assignment, Jira and Linear preview and apply, concurrency and replay, Chore mapping, and Jira regressions independently.
 5. Reviewer checks authority, provenance, preservation, compatibility, and evidence before the Feature can enter its normal merge gates.
