@@ -14,7 +14,7 @@ Este plan define el trabajo para adoptar `clowder-use-linear` como guía estable
 
 ## Punto de partida
 
-`feat/linear-compatibility` aporta el puente MCP, el adaptador con escrituras recuperables, el alcance nativo de Linear y las comprobaciones de cierre. `feat/stable-skills` se basa en ese trabajo e incorpora `verify-feature-ui`, `use-playwright` y la guía de contenido `use-linear`. La guía ya describe las convenciones de las tarjetas. La configuración, el adaptador y los gates todavía deben aplicar el contrato nuevo.
+`feat/linear-compatibility` aporta el puente MCP, el adaptador con escrituras recuperables, el alcance nativo de Linear y las comprobaciones de cierre. La migración de `verify-feature-ui`, `use-playwright` y `use-linear` quedó incorporada en `feat/linear-compatibility` mediante fast-forward desde la rama local de skills. La guía ya describe las convenciones de las tarjetas. La configuración, el adaptador y los gates todavía deben aplicar el contrato nuevo.
 
 El borrador local **Configured tracker user and Type** aborda parte del mismo trabajo: usuario humano, asignación en creación y reconciliación de tarjetas existentes. Su propuesta de `Chore` y las reglas de Jira corresponden a ese trabajo. La reconciliación de Linear reutiliza el contrato de asignación cuando esté aprobado, con una sola fuente de configuración y sin un segundo procedimiento de reasignación.
 
@@ -80,3 +80,8 @@ El borrador local **Configured tracker user and Type** aborda parte del mismo tr
 - [Reglas de tracker y fases canónicas](../../TRACKER_RULES.md).
 - [Contrato del adaptador Linear y cierre](../linear-compatibility/LINEAR_ADAPTER.md).
 - [Flujo de desarrollo](../../DEVELOPMENT_WORKFLOW.md) y [gates de calidad](../../QUALITY_GATES.md).
+
+## Estado de ejecución
+
+- La Fase 1 de configuración, asignación, prioridad y Resources obtuvo aceptación focal independiente en `5264971`. El retest confirma la corrección de D-001 a D-004, incluido el rechazo de solicitudes inválidas antes de cualquier escritura y el replay histórico sin duplicados. [Evidencia de Testing](TESTER_EVIDENCE.md).
+- La validación operativa de punta a punta requiere un proyecto de Linear descartable autorizado y con los estados y grupos canónicos disponibles. Las pruebas con fixtures documentan el contrato de implementación y se mantienen separadas de esa comprobación.
