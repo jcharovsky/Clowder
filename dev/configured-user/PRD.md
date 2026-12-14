@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Tracker Feature | Extension of feat/linear-compatibility for provider assignment parity and the Chore type. |
-| Artifact Status | Intake accepted for implementation planning. |
+| Artifact Status | Deterministic implementation and verification accepted at `4be69db` (live tracker verification pending authorized disposable targets). |
 | Baseline | 909fe1d, which contains the current Linear compatibility and reconciliation implementation. |
 | Source requests | Configure one human account for managed cards, apply it to new and existing cards, and add a canonical Chore type for maintenance work. |
 
@@ -36,14 +36,16 @@ The configured account has no Clowder approval or execution authority. To Do rem
 
 ## Acceptance outcomes
 
-- [ ] A1. Existing Linear creation assignment, priority, hierarchy, delivery scope, and post-merge reconciliation tests remain green while this Feature adds the separate batch assignment workflow.
-- [ ] A2. Jira configuration persists an explicit account reference, and live Doctor distinguishes unknown, inactive, ambiguous, unavailable, and eligible accounts without exposing credentials or mutating Jira.
-- [ ] A3. New Jira cards receive the configured assignee for every supported card type. The request, reread, receipt, and retry path prove the assignment and prevent duplicate cards after uncertainty.
-- [ ] A4. Preview and apply support existing managed Jira and Linear cards, including completed cards, with positive consumer-scope evidence, expected-state checks, durable receipts, idempotent replay, and unresolved-card reporting. Changing user requires a new preview and explicit apply.
-- [ ] A5. Assignment changes preserve Status, Active Owner, Lifecycle Phase, content, labels, hierarchy, Resources, and handoff or closure evidence in both providers. A concurrent assignee or scope change blocks the apply before writing.
-- [ ] A6. Jira and Linear recognize exactly one canonical Chore value, validate its provider mapping, preserve existing canonical types and unrelated labels, and reject missing or ambiguous mappings before provider writes.
-- [ ] A7. A Chore can be created and assigned as an independent maintenance work item, then pass the ordinary Clowder testing, review, merge, and closure gates without an authority bypass.
-- [ ] A8. README, Doctor help, provider contracts, schemas, role guidance, deterministic fixtures, Jira regressions, and Linear regressions describe and verify the final behavior.
+- [x] A1. Existing Linear creation assignment, priority, hierarchy, delivery scope, and post-merge reconciliation tests remain green while this Feature adds the separate batch assignment workflow.
+- [x] A2. Jira configuration persists an explicit account reference, and live Doctor distinguishes unknown, inactive, ambiguous, unavailable, and eligible accounts without exposing credentials or mutating Jira.
+- [x] A3. New Jira cards receive the configured assignee for every supported card type. The request, reread, receipt, and retry path prove the assignment and prevent duplicate cards after uncertainty.
+- [x] A4. Preview and apply support existing managed Jira and Linear cards, including completed cards, with positive consumer-scope evidence, expected-state checks, durable receipts, idempotent replay, and unresolved-card reporting. Changing user requires a new preview and explicit apply.
+- [x] A5. Assignment changes preserve Status, Active Owner, Lifecycle Phase, content, labels, hierarchy, Resources, and handoff or closure evidence in both providers. A concurrent assignee or scope change blocks the apply before writing.
+- [x] A6. Jira and Linear recognize exactly one canonical Chore value, validate its provider mapping, preserve existing canonical types and unrelated labels, and reject missing or ambiguous mappings before provider writes.
+- [x] A7. A Chore can be created and assigned as an independent maintenance work item, then pass the ordinary Clowder testing, review, merge, and closure gates without an authority bypass.
+- [x] A8. README, Doctor help, provider contracts, schemas, role guidance, deterministic fixtures, Jira regressions, and Linear regressions describe and verify the final behavior.
+
+> Verification note: A1 through A8 are verified deterministically at `4be69db` (`CLOWDER_LINEAR_LIVE=0 dev/scripts/validate.sh`: 199 Node tests, 24 local Bats tests, Jira mutation/entity suites, and portable script suite passed; 2 live Bats tests skipped). Live Jira and Linear runs remain pending authorized disposable targets.
 
 ## Constraints and dependencies
 

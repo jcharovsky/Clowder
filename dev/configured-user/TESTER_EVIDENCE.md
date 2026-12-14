@@ -2,7 +2,7 @@
 
 ## STATUS
 
-Focused retest completed at `4e7b571` on `feat/linear-compatibility`, 2026-12-14T16:12:30Z. D1 tenant binding now passes the deterministic eligibility boundary. The Chore provider mappings pass focused root tests. Batch assignment is not accepted because the requested preview and apply workflow has no consumer entrypoint, and `already-matched` entries are not reread before being reported as passed. No live provider or remote mutation was used.
+Final deterministic verification passed at `4be69db` on `feat/linear-compatibility`, 2026-12-14T17:00:06Z. Previously reported blockers B1 (missing batch CLI consumer entrypoint) and B2 (`already-matched` skipping reread) are resolved and independently verified end to end for both Jira and Linear. Durable replay now ties `replayed` to a verified receipt for the exact `mutation-id` and `plan-digest` rather than to the target assignee alone. The full Chore root lifecycle (setup, gates, verified closure, child rejection, and legacy mapping preservation) passed for both providers. The complete deterministic validator `CLOWDER_LINEAR_LIVE=0 dev/scripts/validate.sh` passed with 0 failures. Live Jira and Linear tracker tests remain pending authorized disposable targets.
 
 ## SOURCES
 
@@ -25,14 +25,31 @@ Focused retest completed at `4e7b571` on `feat/linear-compatibility`, 2026-12-14
 | Field | Value |
 | --- | --- |
 | Worktree | `/Users/jcharovsky/Documents/Programacion/Proyectos/Clowder-stable-skills`. |
-| Branch and head | `feat/linear-compatibility`, `4e7b571aab8cc5b0ece6d9778b3710fe7f72b71d`. |
+| Branch and head | `feat/linear-compatibility`, `4be69db5f2c3d660bbd99a07c230b7c64371c224`. |
 | Runtime | Node `v26.7.0`, Bash `3.2.57`, macOS arm64. |
 | Secret handling | No `.env` file was read, displayed, or executed. No credential-bearing code was run. |
 | Provider access | No live Jira, Linear, ACLI write, MCP call, or remote service was used. |
 
 ## EVIDENCE
 
-### Focused automated checks
+### Final integrated deterministic validation (`4be69db`)
+
+| Check | Result |
+| --- | --- |
+| `CLOWDER_LINEAR_LIVE=0 dev/scripts/validate.sh` | Passed (`Clowder validation passed.`, exit 0). |
+| Syntax, schema, and static gates | `bash -n`, `jq empty`, Ruby `YAML.safe_load`, Python `tomllib`, non-empty Markdown, `receipt-publication.py --check`, `shellcheck`, and `node --check` (including `scripts/assignment-batch.mjs`) all passed. |
+| Node test suite | 199 passed, 0 failed (`linear-*.test.mjs`, `jira-assignee.test.mjs`, `assignment-batch.test.mjs`, `assignment-batch-cli.test.mjs`, `chore-lifecycle.test.mjs`). |
+| Bats test suite | 24 local passed, 2 live skipped (`CLOWDER_LINEAR_LIVE=0`). |
+| Portable and Jira suites (`dev/tests/run.sh`) | `jira mutation tests passed`, `jira entity mutation tests passed`, `portable script tests passed` (including updated Product Manager Feature-or-Chore closure assertion). |
+
+### Resolution of B1, B2, durable replay, and Chore lifecycle
+
+- **B1 resolved:** `node scripts/assignment-batch.mjs preview` and `apply` now execute end to end for both Jira (via `scripts/tracker-mutate.sh` -> `scripts/jira-edit-mutate.sh` -> `acli`) and Linear (via `LinearAdapter.previewMetadata` and `LinearAdapter.applyMetadata`), writing digest-bound plans and durable receipts outside the consumer repository. Preview performs zero writes. Logical Jira descriptions strip the trailing `CLOWDER_JIRA_CREATION` marker before edit validation while preserving it on write. Administrative assignee edits on already-`Done` Linear cards no longer fail the transition-only delivery-proof guard.
+- **B2 resolved:** `already-matched` entries reread the live card snapshot during apply and fail with `stale-card-snapshot` (exit 2, zero writes) if the assignee or protected state drifted after preview.
+- **Durable replay bound to mutation receipt:** Retrying an already-applied `change` entry returns `replayed` only when a verified durable receipt exists for the exact `mutation-id`, `plan-digest`, card identifier, and target assignee. An out-of-band assignee change to the target without a matching receipt is rejected as `stale-card-snapshot`.
+- **Chore lifecycle verified (`dev/tests/chore-lifecycle.test.mjs`):** Both Linear and Jira fixtures pass `start-feature.sh --work-type Chore`, `check-feature.sh`, verified root closure (`To Do -> Done`, `Complete`, `Product Manager` authority, including root Chore with no Subfeatures in Jira), rejection of a `Chore` created as a child before provider writes, `Subfeature` parenting under `Feature` or `Chore`, and legacy configuration compatibility without `Chore` or `user`.
+
+### Historical focal retest (`4e7b571`, superseded by `4be69db`)
 
 | Check | Result |
 | --- | --- |
@@ -81,10 +98,10 @@ The library test exercises recovery through a fake `applyAssignee` callback and 
 
 ## DECISIONS
 
-- Accept D1 only for the deterministic Jira eligibility boundary. Keep live Jira acceptance blocked until an authorized live Doctor and read-only preview are approved.
-- Accept the focused Chore root mapping checks. Do not mark the full Chore lifecycle outcome accepted without setup, gate, closure, and delivery evidence.
-- Do not accept batch preview or apply. The implementation is a library seam without an executable consumer workflow, and its `already-matched` branch can report stale state as passed.
-- Do not create or mutate Jira Bugs from this retest. The defects are in the assigned Feature slice and no live tracker mutation was authorized.
+- Accept deterministic verification of A1 through A8 at `4be69db`.
+- Close B1 and B2 as resolved and verified in the integrated suite.
+- Keep live Jira and Linear acceptance explicitly pending authorized disposable targets and separate human approval.
+- Do not push, merge, or mutate any live tracker.
 
 ## DEFECTS
 
