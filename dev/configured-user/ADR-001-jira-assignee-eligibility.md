@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposed. |
+| Status | Accepted. |
 | Scope | Configured Jira assignee and batch assignment. |
-| Decision owner | Product owner approval is required before adding a new authenticated Jira read surface. |
+| Decision owner | The product owner approved the official Jira API for the eligibility read only. |
 | Related design | [Configured assignment and independent Chore](TECHNICAL_DESIGN.md). |
 
 ## Context
@@ -29,13 +29,13 @@ This avoids a read call but creates ambiguity, leaks identity data into configur
 
 ## Decision
 
-Implement a provider-neutral `resolveAssignee` capability. Jira uses an approved read-only assignable-user capability, preferably the official REST endpoint, and returns a sanitized account ID plus an eligibility receipt digest. The ACLI adapter remains responsible for create, exact-key assignment, reread, durable intent, completion, and receipts.
+Implement a provider-neutral `resolveAssignee` capability. Jira uses the official REST assignable-user endpoint in read-only mode, and returns a sanitized account ID plus an eligibility receipt digest. The ACLI adapter remains responsible for create, exact-key assignment, reread, durable intent, completion, and receipts.
 
-Until the read capability is approved and available, live Jira Doctor reports `eligibility-unavailable` and blocks managed Jira writes. Fixtures may exercise assignment and recovery with explicit sanitized identities. No fallback infers eligibility from the authenticated account or from a mutation result.
+If the read capability is unavailable, live Jira Doctor reports `eligibility-unavailable` and blocks managed Jira writes. Fixtures may exercise assignment and recovery with explicit sanitized identities. No fallback infers eligibility from the authenticated account or from a mutation result.
 
 ## Consequences
 
 - The Jira user reference can remain an account ID and avoid storing a display name or credential.
 - Doctor can distinguish eligibility outcomes before any mutation.
-- A second authenticated read surface needs explicit integration approval and a fake boundary for deterministic tests.
+- The authenticated read surface needs externally supplied authentication and a fake boundary for deterministic tests. All writes remain on ACLI.
 - Existing ACLI create, assign, edit, and view operations remain the mutation path and preserve current recovery guarantees.
