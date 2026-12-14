@@ -3,9 +3,12 @@ import fs from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
 import process from 'node:process';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import YAML from 'yaml';
 
-const statuses = new Set(['eligible', 'unknown', 'inactive', 'ambiguous', 'unauthorized', 'unavailable', 'malformed']);
+const exec = promisify(execFile);
+const statuses = new Set(['eligible', 'unknown', 'inactive', 'ambiguous', 'unauthorized', 'unavailable', 'tenant-mismatch', 'malformed']);
 
 function fail(message) {
   throw new Error(message);
@@ -29,16 +32,57 @@ function baseURL(value) {
   return parsed.toString().replace(/\/$/, '');
 }
 
+export function jiraTenantHost(value) {
+  const root = baseURL(value);
+  if (!root) return null;
+  try { return new URL(root).hostname.toLowerCase().replace(/\.$/, ''); } catch { return null; }
+}
+
+export async function resolveAcliJiraTenant({projectKey, repo, runCommand = exec} = {}) {
+  if (typeof projectKey !== 'string' || !/^[A-Z][A-Z0-9]+$/.test(projectKey)) {
+    return {ok: false, status: 'malformed', diagnostic: 'Jira project key is invalid'};
+  }
+  try {
+    const response = await runCommand('acli', ['jira', 'project', 'view', '--key', projectKey, '--json'], {
+      cwd: repo,
+      maxBuffer: 1024 * 1024,
+      shell: false
+    });
+    let payload;
+    try { payload = JSON.parse(response.stdout); } catch { return {ok: false, status: 'unavailable', diagnostic: 'ACLI Jira project identity is not valid JSON'}; }
+    const candidates = [];
+    const collect = value => {
+      if (!value || typeof value !== 'object') return;
+      for (const [key, child] of Object.entries(value)) {
+        if (['self', 'url', 'site', 'baseUrl'].includes(key) && typeof child === 'string') candidates.push(child);
+        else if (child && typeof child === 'object') collect(child);
+      }
+    };
+    collect(payload);
+    const hosts = [...new Set(candidates.map(jiraTenantHost).filter(Boolean))];
+    if (hosts.length !== 1) return {ok: false, status: 'unavailable', diagnostic: 'ACLI Jira project identity is unavailable or ambiguous'};
+    return {ok: true, status: 'eligible', host: hosts[0]};
+  } catch {
+    return {ok: false, status: 'unavailable', diagnostic: 'ACLI Jira project identity is unavailable'};
+  }
+}
+
 function responseAccounts(payload) {
   if (Array.isArray(payload)) return payload;
   if (payload && Array.isArray(payload.values)) return payload.values;
   return null;
 }
 
-export async function resolveJiraAssignee({projectKey, configuredUser, baseUrl, authorization, fetchImpl = fetch} = {}) {
+export async function resolveJiraAssignee({projectKey, configuredUser, baseUrl, authorization, expectedTenant, fetchImpl = fetch} = {}) {
   if (!accountId(configuredUser)) return result('unknown', {diagnostic: 'jira.user is missing or invalid'});
   const root = baseURL(baseUrl);
   if (!root) return result('unavailable', {diagnostic: 'Jira REST base URL is missing or must use https'});
+  if (expectedTenant !== undefined) {
+    const expectedHost = jiraTenantHost(expectedTenant);
+    const restHost = jiraTenantHost(root);
+    if (!expectedHost || !restHost) return result('unavailable', {diagnostic: 'Jira REST and ACLI tenant identity is indeterminate'});
+    if (expectedHost !== restHost) return result('tenant-mismatch', {diagnostic: 'Jira REST and ACLI tenant identity differs'});
+  }
   if (typeof authorization !== 'string' || !authorization.trim()) return result('unavailable', {diagnostic: 'Jira REST authentication is unavailable'});
   if (typeof projectKey !== 'string' || !/^[A-Z][A-Z0-9]+$/.test(projectKey)) return result('malformed', {diagnostic: 'Jira project key is invalid'});
 
@@ -78,11 +122,18 @@ async function main() {
   const repo = await fs.realpath(args[repoIndex + 1]);
   const config = YAML.parse(await fs.readFile(path.join(repo, '.clowder/project.yaml'), 'utf8'));
   const jira = config.jira ?? {};
+  const identity = await resolveAcliJiraTenant({projectKey: jira['project-key'], repo});
+  if (!identity.ok) {
+    process.stdout.write(`${JSON.stringify(identity)}\n`);
+    process.exitCode = 1;
+    return;
+  }
   const output = await resolveJiraAssignee({
     projectKey: jira['project-key'],
     configuredUser: jira.user,
     baseUrl: jira['rest-base-url'] ?? process.env.CLOWDER_JIRA_REST_BASE_URL,
-    authorization: process.env.CLOWDER_JIRA_REST_AUTHORIZATION
+    authorization: process.env.CLOWDER_JIRA_REST_AUTHORIZATION,
+    expectedTenant: `https://${identity.host}`
   });
   process.stdout.write(`${JSON.stringify(output)}\n`);
   if (!output.ok) process.exitCode = 1;

@@ -12,6 +12,7 @@ import {callLinearTool} from './linear-mcp.mjs';
 import {prepareReceipt,publishReceipt} from './linear-receipt.mjs';
 import {validateDeliveryBinding} from './delivery-scope-contract.mjs';
 import {verifyGitHubMergeEvidence} from './merge-proof.mjs';
+import {applyLinearAssignmentPlan, buildAssignmentPlan} from './assignment-batch.mjs';
 
 export const STATUSES = ['To Do','Product Manager','Architect','Developer','Tester','Reviewer','Done'];
 export const PHASES = ['Intake','Discovery','Feature-Definition','PRD','Design','Test-Planning','Ready-for-Development','Orchestration','Development','Developer-Verification','Testing','Review','Remediation','Ready-for-Merge','Production','Complete','Needs-Information','Rejected'];
@@ -345,6 +346,12 @@ export class LinearAdapter {
     this.validateState(target);
     const changes=Object.fromEntries(['assignee','priority','resources'].filter(key=>!equal(source[key],target[key])).map(key=>[key,{from:source[key]??null,to:target[key]??null}]));
     return {version:1,issue:{id:current.id,identifier:current.identifier},expected:source,target,changes,preserved:{labels:source.labels,parent:source.parent,description:source.description,summary:source.summary},digest:requestDigest({operation:'edit',item:current.id,expected:source,target})};
+  }
+  previewAssignment({cards, consumerScope, sourceConfigDigest, targetAssignee, generatedAt, batchID, allowlist = []} = {}) {
+    return buildAssignmentPlan({provider: 'linear', entries: cards, consumerScope, sourceConfigDigest, targetAssignee, generatedAt, batchID, allowlist});
+  }
+  async applyAssignment(plan, options = {}) {
+    return applyLinearAssignmentPlan({adapter: this, plan, ...options});
   }
   async applyMetadata(plan, actorOrOptions, evidence, options={}) {
     check(object(plan)&&plan.version===1&&object(plan.target)&&object(plan.expected),'invalid metadata plan');

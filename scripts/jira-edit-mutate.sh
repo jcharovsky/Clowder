@@ -61,8 +61,8 @@ if ! jq -e '
   (.actor | IN("Orchestrator", "Product Manager", "Architect", "Developer", "Tester", "Reviewer")) and
   (.card | type == "object" and length == 4) and
   (.edit | type == "object" and length == 5) and
-  (.edit.from | type == "object" and length == 2) and
-  (.edit.to | type == "object" and length == 2) and
+  (.edit.from | type == "object" and (length == 2 or length == 3)) and
+  (.edit.to | type == "object" and (length == 2 or length == 3)) and
   (.edit.from.summary | type == "string" and length > 0 and (contains("\n") | not)) and
   (.edit.to.summary | type == "string" and length > 0 and (contains("\n") | not)) and
   (.edit.from.description | type == "string" and length > 0) and
@@ -85,6 +85,8 @@ from_summary="$(jq -r '.edit.from.summary' "$request_file")"
 to_summary="$(jq -r '.edit.to.summary' "$request_file")"
 from_description="$(jq -r '.edit.from.description' "$request_file")"
 to_description="$(jq -r '.edit.to.description' "$request_file")"
+from_assignee="$(jq -r '.edit.from.assignee // empty' "$request_file")"
+to_assignee="$(jq -r '.edit.to.assignee // empty' "$request_file")"
 reason="$(jq -r '.edit.reason' "$request_file")"
 next_action="$(jq -r '.edit["next-action"]' "$request_file")"
 
@@ -121,7 +123,7 @@ trap cleanup EXIT
 
 read_card() {
   local target=$1
-  if ! acli jira workitem view "$card_id" --fields 'key,summary,description,status,labels,issuetype,parent,issuelinks' --json > "$target"; then
+  if ! acli jira workitem view "$card_id" --fields 'key,summary,description,status,labels,issuetype,parent,issuelinks,assignee' --json > "$target"; then
     edit_die "failed to read Jira card: $card_id"
   fi
   validate_json "$target" || edit_die "Jira returned invalid JSON for card: $card_id"
@@ -252,6 +254,7 @@ observed_summary="$(jq -r '.fields.summary // empty' "$before_file")"
 observed_full_description="$(plain_description "$before_file")"
 retained_creation_marker="$(description_marker "$observed_full_description")"
 observed_description="$(logical_description "$observed_full_description" "$retained_creation_marker")"
+observed_assignee="$(jq -r '.fields.assignee.accountId // .fields.assignee.accountID // .fields.assignee // empty' "$before_file")"
 
 case "$observed_status" in
   'To Do') [[ "$actor" =~ ^(Orchestrator|Product\ Manager|Architect)$ ]] || edit_die 'only the Orchestrator, Product Manager, or Architect may edit an unowned To Do card' ;;
@@ -278,18 +281,24 @@ needs_edit=true
 if ((completion_count == 1)); then
   [[ "$observed_summary" == "$to_summary" ]] || edit_die 'completed Jira edit summary drifted from its target'
   [[ "$observed_description" == "$to_description" ]] || edit_die 'completed Jira edit description drifted from its target'
+  if jq -e 'has("assignee")' <<<"$(jq -c '.edit.to' "$request_file")" >/dev/null; then
+    [[ "$observed_assignee" == "$to_assignee" ]] || edit_die 'completed Jira edit assignee drifted from its target'
+  fi
   mode=replayed
   needs_edit=false
 elif ((intent_count == 1)); then
   mode=recovered
   [[ "$observed_summary" == "$from_summary" || "$observed_summary" == "$to_summary" ]] || edit_die 'partial Jira edit summary is ambiguous'
   [[ "$observed_description" == "$from_description" || "$observed_description" == "$to_description" ]] || edit_die 'partial Jira edit description is ambiguous'
-  if [[ "$observed_summary" == "$to_summary" && "$observed_description" == "$to_description" ]]; then
+  if [[ "$observed_summary" == "$to_summary" && "$observed_description" == "$to_description" ]] && { ! jq -e 'has("assignee")' <<<"$(jq -c '.edit.to' "$request_file")" >/dev/null || [[ "$observed_assignee" == "$to_assignee" ]]; }; then
     needs_edit=false
   fi
 else
   [[ "$observed_summary" == "$from_summary" ]] || edit_die 'Jira summary differs from the requested source value'
   [[ "$observed_description" == "$from_description" ]] || edit_die 'Jira description differs from the requested source value'
+  if jq -e 'has("assignee")' <<<"$(jq -c '.edit.from' "$request_file")" >/dev/null; then
+    [[ "$observed_assignee" == "$from_assignee" ]] || edit_die 'Jira assignee differs from the requested source value'
+  fi
   intent_body="$tmp_dir/intent.txt"
   {
     printf '%s\n' "$intent_marker"
@@ -299,6 +308,9 @@ else
     printf 'Work Type: %s\n' "$work_type"
     printf 'Summary: %s to %s\n' "$from_summary" "$to_summary"
     printf 'Description SHA-256: %s to %s\n' "$(printf '%s' "$from_description" | sha256_stream)" "$(printf '%s' "$to_description" | sha256_stream)"
+    if jq -e 'has("assignee")' <<<"$(jq -c '.edit.to' "$request_file")" >/dev/null; then
+      printf 'Assignee: %s to %s\n' "$from_assignee" "$to_assignee"
+    fi
     printf 'Reason: %s\n' "$reason"
     jq -r '.edit.evidence[] | "Evidence: " + .' "$request_file"
     printf 'Next Action: %s\n' "$next_action"
@@ -315,7 +327,11 @@ fi
 if [[ "$needs_edit" == true ]]; then
   edit_description_file="$tmp_dir/edit-description.txt"
   printf '%s\n' "$target_full_description" > "$edit_description_file"
-  if ! acli jira workitem edit --key "$card_id" --summary "$to_summary" --description-file "$edit_description_file" --yes --json > "$tmp_dir/edit-result.json"; then
+  edit_args=(jira workitem edit --key "$card_id" --summary "$to_summary" --description-file "$edit_description_file" --yes --json)
+  if jq -e 'has("assignee")' <<<"$(jq -c '.edit.to' "$request_file")" >/dev/null; then
+    edit_args+=(--assignee "$to_assignee")
+  fi
+  if ! acli "${edit_args[@]}" > "$tmp_dir/edit-result.json"; then
     edit_die 'Jira metadata edit failed after durable intent was recorded. Retry the same request to resume safely'
   fi
 fi
@@ -327,10 +343,14 @@ after_summary="$(jq -r '.fields.summary // empty' "$after_file")"
 after_full_description="$(plain_description "$after_file")"
 after_creation_marker="$(description_marker "$after_full_description")"
 after_description="$(logical_description "$after_full_description" "$after_creation_marker")"
+after_assignee="$(jq -r '.fields.assignee.accountId // .fields.assignee.accountID // .fields.assignee // empty' "$after_file")"
 [[ "$after_status" == "$observed_status" ]] || edit_die 'Jira Status changed during metadata edit'
 [[ "$after_summary" == "$to_summary" ]] || edit_die 'Jira summary edit verification failed'
 [[ "$after_description" == "$to_description" ]] || edit_die 'Jira description edit verification failed'
 [[ "$after_creation_marker" == "$retained_creation_marker" ]] || edit_die 'Jira metadata edit changed the creation recovery marker'
+if jq -e 'has("assignee")' <<<"$(jq -c '.edit.to' "$request_file")" >/dev/null; then
+  [[ "$after_assignee" == "$to_assignee" ]] || edit_die 'Jira assignee edit verification failed'
+fi
 
 if ((completion_count == 0)); then
   completion_body="$tmp_dir/completion.txt"
@@ -342,6 +362,9 @@ if ((completion_count == 0)); then
     printf 'Card: %s\n' "$card_id"
     printf 'Verified Summary: %s\n' "$after_summary"
     printf 'Verified Description SHA-256: %s\n' "$(printf '%s' "$after_description" | sha256_stream)"
+    if jq -e 'has("assignee")' <<<"$(jq -c '.edit.to' "$request_file")" >/dev/null; then
+      printf 'Verified Assignee: %s\n' "$after_assignee"
+    fi
     printf 'Next Action: %s\n' "$next_action"
   } > "$completion_body"
   post_comment "$completion_body" "$tmp_dir/completion-result.json"

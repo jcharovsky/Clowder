@@ -4,7 +4,7 @@
 | --- | --- |
 | Scope | Extend the existing Linear compatibility branch with provider-neutral assignee reconciliation, Jira assignment parity, and a first-class independent `Chore` work item. |
 | Baseline | `909fe1d`, plus the approved product scope in `dev/configured-user/PRD.md` at `2f89e19`. |
-| Status | Architecture proposal. Implementation and independent acceptance remain pending. |
+| Status | Architecture proposal. Batch assignment and Jira tenant-identity seams are implemented, independent acceptance remains pending. |
 | Provider boundary | One configured tracker per consumer. Jira uses the Clowder ACLI adapter. Linear uses the existing official MCP adapter. |
 
 ## Decisions
@@ -93,6 +93,10 @@ The batch summary records each entry's state and receipt path. A failed entry do
 Diagnostics use provider IDs, hashes, and error categories. They do not log raw user responses, tokens, OAuth material, descriptions, or full comments. Request and receipt artifacts remain external to the consumer repository. No implementation reads `.env` or stores provider credentials.
 
 ## Verification seams
+
+The provider-neutral batch seam is implemented in `scripts/assignment-batch.mjs`. It produces the external `schemas/assignment-plan.schema.json` artifact, requires positive consumer provenance or an exact reviewed legacy allowlist, rechecks digest-bound snapshots before writing, and reports `passed` only when every entry is verified. Linear delegates the native assignee edit to `LinearAdapter.applyMetadata`. Jira produces an exact-card edit request with an assignee-only logical change and keeps ACLI as the write boundary.
+
+Jira eligibility also compares the REST host with the tenant origin returned by `acli jira project view --key ... --json`. Missing or conflicting identity fails closed before the REST eligibility read or any write.
 
 Fixtures must cover the following without live credentials.
 

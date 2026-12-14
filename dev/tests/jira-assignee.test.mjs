@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {resolveJiraAssignee} from '../../scripts/jira-assignee.mjs';
+import {resolveAcliJiraTenant, resolveJiraAssignee} from '../../scripts/jira-assignee.mjs';
 
 const response = (status, body) => ({ok: status >= 200 && status < 300, status, json: async () => body});
 const request = (body, status = 200) => resolveJiraAssignee({
@@ -38,4 +38,36 @@ test('fails closed without external authentication or a secure base URL', async 
   assert.equal((await resolveJiraAssignee({projectKey: 'FIX', configuredUser: 'account:1', baseUrl: 'http://jira.example', authorization: 'Bearer x'})).status, 'unavailable');
   assert.equal((await resolveJiraAssignee({projectKey: 'FIX', configuredUser: 'account:1', baseUrl: 'https://user:password@jira.example', authorization: 'Bearer x'})).status, 'unavailable');
   assert.equal((await resolveJiraAssignee({projectKey: 'FIX', configuredUser: 'account:1', baseUrl: 'https://jira.example?token=private', authorization: 'Bearer x'})).status, 'unavailable');
+});
+
+test('compares REST eligibility with the ACLI project tenant before the REST read', async () => {
+  const runCommand = async (command, args) => {
+    assert.equal(command, 'acli');
+    assert.deepEqual(args, ['jira', 'project', 'view', '--key', 'FIX', '--json']);
+    return {stdout: JSON.stringify({self: 'https://jira.example/rest/api/3/project/10000'})};
+  };
+  const identity = await resolveAcliJiraTenant({projectKey: 'FIX', repo: '/tmp/repo', runCommand});
+  assert.deepEqual(identity, {ok: true, status: 'eligible', host: 'jira.example'});
+  const calls = [];
+  const eligible = await resolveJiraAssignee({
+    projectKey: 'FIX', configuredUser: 'account:1', baseUrl: 'https://jira.example',
+    expectedTenant: 'https://jira.example', authorization: 'Bearer external-test-token',
+    fetchImpl: async () => { calls.push('rest'); return response(200, [{accountId: 'account:1', active: true}]); }
+  });
+  assert.equal(eligible.status, 'eligible');
+  assert.deepEqual(calls, ['rest']);
+  const mismatch = await resolveJiraAssignee({
+    projectKey: 'FIX', configuredUser: 'account:1', baseUrl: 'https://other.example',
+    expectedTenant: 'https://jira.example', authorization: 'Bearer external-test-token',
+    fetchImpl: async () => { throw new Error('REST must not be called on a mismatch'); }
+  });
+  assert.equal(mismatch.status, 'tenant-mismatch');
+});
+
+test('fails closed when the ACLI project response does not prove a tenant', async () => {
+  const identity = await resolveAcliJiraTenant({
+    projectKey: 'FIX', repo: '/tmp/repo',
+    runCommand: async () => ({stdout: JSON.stringify({id: '10000', key: 'FIX'})})
+  });
+  assert.equal(identity.status, 'unavailable');
 });
