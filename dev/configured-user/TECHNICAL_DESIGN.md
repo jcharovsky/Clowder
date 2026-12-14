@@ -114,6 +114,6 @@ Live acceptance needs an authorized Jira sandbox or disposable project and an au
 5. Generalize root setup, content, gates, delivery scopes, closure, and role guidance for independent Chores.
 6. Add deterministic fixtures and independent tests before any live provider run.
 
-## Open implementation decision
+## Jira eligibility decision
 
-The installed ACLI can assign and reread an account but cannot prove account eligibility without a separate read capability. The Architect recommends an official Jira REST assignable-user reader with authentication kept in the external client, subject to the provider integration approval. If that dependency is not approved, Jira live Doctor and new managed Jira writes remain explicitly blocked while fixture-based assignment remains testable.
+The product owner approved the official Jira REST assignable-user read in [ADR-001](ADR-001-jira-assignee-eligibility.md). Authentication is supplied externally. The Jira adapter continues to use ACLI for writes. When eligibility cannot be established, Doctor reports the problem and new managed Jira writes remain blocked.
