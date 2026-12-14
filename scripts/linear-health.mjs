@@ -9,6 +9,7 @@ import {LinearAdapter,readPlain} from './linear-adapter.mjs';
 const run=promisify(execFile);
 export async function checkLinearHealth({repo,config,runCommand=run,callTool}) {
  if(config?.['mcp-server']!=='linear'||config?.['mcp-endpoint']!=='https://mcp.linear.app/mcp'||config?.integration!=='mcp')throw Error('Select linear.integration=mcp and the official linear MCP server endpoint https://mcp.linear.app/mcp.');
+ if(config.user===undefined&&(config['milestone-policy']!==undefined||config.hierarchy!==undefined))throw Error('Linear configuration needs migration: set linear.user to an active human member before managed writes.');
  let server;
  try {server=JSON.parse((await runCommand('codex',['mcp','get','linear','--json'],{cwd:repo,maxBuffer:1048576})).stdout);}catch {throw Error('Linear MCP configuration is unavailable. Run codex mcp add linear --url https://mcp.linear.app/mcp, then codex mcp login linear.');}
  if(server.name!=='linear'||server.enabled!==true||server.transport?.type!=='streamable_http'||server.transport.url!==config['mcp-endpoint'])throw Error('Configured linear server must be enabled and use https://mcp.linear.app/mcp with streamable HTTP. Inspect codex mcp get linear.');

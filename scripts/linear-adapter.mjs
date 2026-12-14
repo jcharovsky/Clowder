@@ -116,6 +116,7 @@ export class LinearAdapter {
   milestonePolicy() { return this.config['milestone-policy']??'required'; }
   hierarchyMaxDepth() { return this.config.hierarchy?.['max-depth']??3; }
   managedMetadata() { return this.config.user!==undefined; }
+  requiresManagedConfiguration() { return this.config.user!==undefined||this.config['milestone-policy']!==undefined||this.config.hierarchy!==undefined; }
   validateMetadata(state,{creation=false,source=false}={}) {
     if(state.assignee!==undefined)check(state.assignee===null||uuid(state.assignee),'invalid issue assignee');
     if(state.priority!==undefined)check(state.priority===null||(Number.isInteger(state.priority)&&state.priority>=1&&state.priority<=4),'priority must be an integer from 1 to 4');
@@ -216,6 +217,7 @@ export class LinearAdapter {
   }
   async validateRequest(request) {
     await validateSchema('linear-mutation-request',request);
+    check(!this.requiresManagedConfiguration()||this.managedMetadata(),'Linear configuration needs migration: set linear.user to an active human member before new writes');
     const {operation:op,expected:from,target:to,actor}=request;
     this.validateState(to);await this.validateHierarchy(to);
     check(!reservedLinearMarker(to.description)&&!reservedLinearMarker(to.summary)&&!reservedLinearMarker(request.body??''),'reserved marker in user content');

@@ -28,6 +28,13 @@ test('configured human membership is resolved across all list_users pages',async
  assert.equal(f.state.calls.filter(([tool])=>tool==='list_users').length,2);
 });
 
+test('modern configuration without linear.user remains readable but blocks new writes',async t=>{
+ const f=await fixture(t),legacy={...config};delete legacy.user;const adapter=new LinearAdapter({repo:f.repo,config:legacy,callTool:f.callTool});
+ const existing=await adapter.readItem('TEAM-1');assert.equal(existing.identifier,'TEAM-1');
+ await assert.rejects(adapter.mutate(request('managed-missing-user',target()),{receiptPath:path.join(f.root,'blocked.json')}),/needs migration/);
+ assert.equal(f.state.calls.some(([tool])=>tool==='save_issue'),false);
+});
+
 for(const priority of [1,2,3,4])test(`managed creation writes native priority ${priority} and configured assignee`,async t=>{
  const f=await fixture(t),r=await f.adapter.mutate(request(`managed-create-${priority}`,target({priority})),{receiptPath:path.join(f.root,`receipt-${priority}.json`)});
  const save=f.state.calls.filter(([tool])=>tool==='save_issue').at(-1)[1];
