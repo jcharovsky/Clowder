@@ -151,13 +151,13 @@ export class LinearAdapter {
     }
     return resources;
   }
-  async normalize(raw,{ancestors=[]}={}) {
+  async normalize(raw,{ancestors=[],depth=ancestors.length+1}={}) {
     const s=this.scope;
     check(object(raw)&&uuid(raw.uuid)&&typeof raw.id==='string'&&/^[A-Z][A-Z0-9]*-[0-9]+$/.test(raw.id),'malformed issue identity');
     check(raw.teamId===s.team.id&&raw.projectId===s.project.id,'issue team or project drift');
     check(typeof raw.title==='string'&&raw.title&&typeof raw.description==='string'&&Array.isArray(raw.labels),'malformed issue content');
     check(raw.parentId===null||uuid(raw.parentId)||publicID(raw.parentId),'malformed native parent');
-    check(!ancestors.includes(raw.uuid)&&ancestors.length<this.hierarchyMaxDepth(),'cyclic or excessive native hierarchy');
+    check(!ancestors.includes(raw.uuid)&&depth<=this.hierarchyMaxDepth(),'cyclic or excessive native hierarchy');
     const milestone=object(raw.projectMilestone)?raw.projectMilestone.id:raw.projectMilestone;
     check((milestone===null&&(this.milestonePolicy()==='optional'||this.recoveryMode))||(uuid(milestone)&&s.milestones.some(m=>m.id===milestone)),'missing or out-of-project milestone');
     check(STATUSES.includes(raw.status),'noncanonical issue status');
@@ -172,7 +172,7 @@ export class LinearAdapter {
     check(markers.length<=1&&markers.every(line=>/^CLOWDER_LINEAR_CREATION v1 id=[A-Za-z0-9][A-Za-z0-9._:-]{0,127} sha256=[a-f0-9]{64}$/.test(line)),'invalid creation marker');
     const description=markers.length?raw.description.slice(0,raw.description.lastIndexOf('\n\n'+markers[0])):raw.description;
     check(!markers.length||raw.description.endsWith('\n\n'+markers[0]),'creation marker position changed');
-    const parent=raw.parentId===null?null:await this.readItem(raw.parentId,{ancestors:[...ancestors,raw.uuid]});
+    const parent=raw.parentId===null?null:await this.readItem(raw.parentId,{ancestors:[...ancestors,raw.uuid],depth:depth+1});
     const assignee=raw.assigneeId??(object(raw.assignee)?raw.assignee.id:raw.assignee);
     const priorityValue=object(raw.priority)?raw.priority.value:raw.priority;
     const normalizedPriority=priorityValue===null||priorityValue===undefined?undefined:Number(priorityValue);
@@ -182,17 +182,18 @@ export class LinearAdapter {
     await this.validateHierarchy(item,ancestors,parent);
     return item;
   }
-  async readItem(reference,{ancestors=[]}={}) {
+  async readItem(reference,{ancestors=[],depth=ancestors.length+1}={}) {
     if(!this.scope)await this.discoverScope();
     const raw=await this.tool('get_issue',{id:reference,fields:FIELDS});
     check(object(raw)&&[raw.uuid,raw.id].includes(reference),'issue resolution drift');
-    return this.normalize(raw,{ancestors});
+    return this.normalize(raw,{ancestors,depth});
   }
   async validateHierarchy(item,ancestors=[],resolvedParent=null) {
     if(item['work-type']==='Feature') {check(item.parent===null,'Feature must be top level');return;}
     check(uuid(item.parent),'child requires exactly one native parent');
-    const parent=resolvedParent??await this.readItem(item.parent,{ancestors:[...ancestors,item.id??'request-target']});
-    check(parent['work-type']===(item['work-type']==='Bug'?'Subfeature':'Feature'),'invalid native hierarchy, Bug requires Subfeature');
+    const parent=resolvedParent??await this.readItem(item.parent,{ancestors:[...ancestors,item.id??'request-target'],depth:2});
+    check(['Feature','Subfeature'].includes(parent['work-type']),'invalid native hierarchy parent type');
+    check(item['work-type']==='Bug'||item['work-type']==='Subfeature','invalid native hierarchy child type');
     check(parent.project===item.project&&parent.team===item.team&&parent.milestone===item.milestone,'parent scope or milestone mismatch');
   }
   async searchItems(query='') {
@@ -253,6 +254,7 @@ export class LinearAdapter {
     const changed=[...new Set([...Object.keys(from),...Object.keys(to)])].filter(k=>!equal(from[k],to[k]));
     check(changed.every(k=>allowed.includes(k)),'operation changes undeclared state');
     check(op==='comment'||changed.length>0,'mutation must change state');
+    if(op==='relationship')await this.validateReparent(request['item-reference'],to.parent);
     if(op==='transition') {
       check(from.status!=='Done','Done is terminal');
       check(from.status===to.status||to.status!=='To Do','cannot return a player card to To Do');
@@ -474,20 +476,28 @@ export class LinearAdapter {
     const current={id:item.id,identifier:item.identifier,team:item.team,project:item.project,milestone:item.milestone,parent:item.parent};
     check(equal(current,child),'native descendant identity or relationship changed after enumeration');return item;
   }
+  async validateSubtree(parent,seen) {
+    const children=await this.closureChildren(parent,seen);
+    for(const child of children)await this.validateSubtree(await this.closureItem(child),seen);
+  }
+  async validateReparent(reference,targetParent) {
+    const item=await this.readItem(reference),seen=new Set([item.id]);
+    await this.validateSubtree(item,seen);
+    check(!seen.has(targetParent),'native reparent would create a cycle');
+  }
   async validateClosure(item,r) {
-    const seen=new Set([item.id]),children=await this.closureChildren(item,seen);
-    check(children.length>0,'cannot close Feature without Subfeatures');
-    for(const child of children) {
-      const sub=await this.closureItem(child);
-      check(sub['work-type']==='Subfeature'&&sub.parent===item.id&&sub.status==='Done'&&sub['lifecycle-phase']==='Complete','unfinished or invalid Feature child');
-      const bugs=await this.closureChildren(sub,seen);
-      for(const row of bugs) {
-        const bug=await this.closureItem(row);
-        check(bug['work-type']==='Bug'&&bug.parent===sub.id&&bug.status==='Done'&&bug['lifecycle-phase']==='Complete','unfinished or invalid Bug');
-        const nested=await this.closureChildren(bug,seen);
-        check(nested.length===0,'Bug cannot have decomposition children');
+    const seen=new Set([item.id]);
+    const visit=async parent=>{
+      const children=await this.closureChildren(parent,seen);
+      if(parent['work-type']==='Bug') { check(children.length===0,'Bug cannot have decomposition children'); return; }
+      for(const child of children) {
+        const current=await this.closureItem(child);
+        check(current.parent===parent.id&&['Subfeature','Bug'].includes(current['work-type']),'invalid native child type or parent');
+        check(current.status==='Done'&&current['lifecycle-phase']==='Complete','unfinished or invalid native descendant');
+        await visit(current);
       }
-    }
+    };
+    await visit(item);
     await this.verifyClosure({repo:this.repo,item,closure:r.closure,runCommand:this.runCommand});
   }
 

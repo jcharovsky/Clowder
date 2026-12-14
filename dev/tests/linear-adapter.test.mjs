@@ -117,15 +117,33 @@ test('same mutation ID with changed evidence is rejected even on a different iss
  await assert.rejects(f.adapter.mutate({...req,evidence:['changed']},{receiptPath:path.join(f.root,'b.json')}),/conflicting digest/);
  assert.equal(f.issues.size,1);
 });
-test('read rejects Feature-level Bug, wrong team/project/milestone and ambiguous type labels',async t=>{
+test('read rejects wrong team/project/milestone and ambiguous type labels',async t=>{
  const f=await setup(t);const feature=await create(f);const issue=f.issues.get(feature.item.id);
  const original=structuredClone(issue);
- for(const override of [{teamId:id(99)},{projectId:id(99)},{projectMilestone:{id:id(99)}},{labels:['Intake','Clowder Feature','Clowder Bug']},{parentId:feature.item.id}]) {
+ for(const override of [{teamId:id(99)},{projectId:id(99)},{projectMilestone:{id:id(99)}},{labels:['Intake','Clowder Feature','Clowder Bug']}]) {
   Object.assign(issue,original,override);await assert.rejects(f.adapter.readItem(feature.item.id));
  }
  Object.assign(issue,original);
- await assert.rejects(create(f,'Bug',{parent:feature.item.id},'badbug'),/Bug requires Subfeature/);
  assert.equal(f.issues.size,1);
+});
+test('Feature-level Bugs are valid native leaves and cannot own decomposition children',async t=>{
+ const f=await setup(t),feature=await create(f),bug=await create(f,'Bug',{parent:feature.item.id},'direct-bug');
+ assert.equal((await f.adapter.readItem(bug.item.id))['work-type'],'Bug');
+ await assert.rejects(create(f,'Subfeature',{parent:bug.item.id},'invalid-child'),/invalid native hierarchy/);
+});
+test('Features may close without descendants and nested Subfeatures respect max-depth',async t=>{
+ const f=await setup(t);f.adapter.verifyClosure=async()=>{};
+ const feature=await create(f),closed=await change(f,'transition',feature.item.id,{status:'Done','lifecycle-phase':'Complete',labels:[id(115),id(200)]},'Product Manager',{closure:{receipt:'ready.json',sha256:'a'.repeat(64),'pull-request':'https://github.com/owner/repo/pull/1','receipt-comment':'https://github.com/owner/repo/pull/1#issuecomment-1'}});
+ assert.equal(closed.result.mode,'applied');
+ const root=await create(f,'Feature',{},'depth-root'),sub=await create(f,'Subfeature',{parent:root.item.id},'depth-sub'),nested=await create(f,'Subfeature',{parent:sub.item.id},'depth-nested');
+ assert.equal((await f.adapter.readItem(nested.item.id)).parent,sub.item.id);
+ await assert.rejects(create(f,'Subfeature',{parent:nested.item.id},'depth-exceeded'),/cyclic or excessive native hierarchy/);
+});
+test('reparenting a native subtree rejects cycles before save_issue',async t=>{
+ const f=await setup(t),root=await create(f,'Feature',{},'cycle-root'),sub=await create(f,'Subfeature',{parent:root.item.id},'cycle-sub'),nested=await create(f,'Subfeature',{parent:sub.item.id},'cycle-nested');
+ const writes=()=>f.calls.filter(([tool])=>tool==='save_issue').length;
+ await assert.rejects(change(f,'relationship',sub.item.id,{parent:nested.item.id}),/cyclic|excessive|native reparent would create a cycle/);
+ assert.equal(writes(),3);
 });
 test('unauthorized and stale requests fail before external mutation',async t=>{
  const f=await setup(t);const feature=await create(f);const before=snapshot(await f.adapter.readItem(feature.item.id));

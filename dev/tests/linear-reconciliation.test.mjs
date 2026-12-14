@@ -120,3 +120,9 @@ test('optional milestone policy accepts a managed issue without a milestone',asy
  const f=await fixture(t),r=await f.adapter.mutate(request('managed-no-milestone',target({milestone:null})),{receiptPath:path.join(f.root,'receipt.json')});
  assert.equal(r.target.milestone,null);assert.equal((await f.adapter.readItem(r.item.id)).milestone,null);
 });
+test('legacy milestone policy still requires a milestone before new writes',async t=>{
+ const f=await fixture(t),legacy={...config};delete legacy['milestone-policy'];
+ const adapter=new LinearAdapter({repo:f.repo,config:legacy,callTool:f.callTool});
+ await assert.rejects(adapter.mutate(request('legacy-no-milestone',target({milestone:null})),{receiptPath:path.join(f.root,'receipt.json')}),/scope or milestone mismatch/);
+ assert.equal(f.state.calls.some(([tool])=>tool==='save_issue'),false);
+});
