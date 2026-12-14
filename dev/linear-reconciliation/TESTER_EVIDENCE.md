@@ -148,3 +148,28 @@ Impacto: el caller debe inventar la prioridad completa antes del adaptador, no p
 ## NEXT_GATE
 
 Developer debe corregir D-001 y D-002, aclarar D-003 y D-004, añadir regresiones con oracle de cero provider writes y actualizar la documentación. Luego Tester repite F1-01 a F1-15 en un head nuevo. Reviewer no debe aceptar el gate mientras los P0 permanezcan abiertos.
+
+## Retest de D-001 a D-004
+
+| Campo | Valor |
+| --- | --- |
+| Head revalidado | `5264971d7d770a72ca512d86749717b43ced60e4`. |
+| Comando inicial requerido | `node --test dev/tests/linear-reconciliation.test.mjs`. |
+| Resultado inicial | 17 pasaron, 0 fallaron. |
+| Alcance de este recheck | D-001, D-002, D-003, D-004, recovery histórica, cero provider writes, Resources y stale metadata. |
+| Suite larga | No se repitió, por alcance explícito del recheck. |
+
+### Oráculos independientes
+
+- D-001 nueva escritura histórica: rechazada con `Linear configuration needs migration`, 0 `save_issue` y 0 `save_comment`.
+- D-001 recovery histórica: una creación gestionada interrumpida y reintentada con configuración histórica produjo `mode: replayed` y mantuvo exactamente 1 `save_issue`.
+- D-002 snapshot legado en `transition`: rechazado con `operation changes undeclared state`, 0 provider writes, Status y labels sin cambios.
+- D-002 snapshot legado en `comment`: rechazado con `operation changes undeclared state`, 0 provider writes y 0 comentarios nuevos.
+- D-003 assignee no elegible: rechazado con `assignee must be an active human member of the configured team`, 0 provider writes.
+- D-004 inferencia: la prioridad ausente se resolvió a `3` y el recibo conservó `source: inferred`.
+- D-004 herencia: una Subfeature heredó assignee y prioridad `3` del padre inmediato, y el recibo conservó `source: inherited`.
+- Resources y stale metadata: los casos focales del comando inicial pasaron, con deduplicación, preservación y cero sobrescritura stale.
+
+### Disposición
+
+Los defectos D-001, D-002, D-003 y D-004 quedan cerrados para este head. La aceptación independiente focal de Fase 1 pasa. Fases 2 a 4 siguen pendientes y requieren un ciclo Tester separado. El siguiente gate es continuar con la verificación de jerarquía y entrega, no repetir estos blockers.
