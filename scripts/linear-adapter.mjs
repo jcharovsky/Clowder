@@ -10,6 +10,8 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import YAML from 'yaml';
 import {callLinearTool} from './linear-mcp.mjs';
 import {prepareReceipt,publishReceipt} from './linear-receipt.mjs';
+import {validateDeliveryBinding} from './delivery-scope-contract.mjs';
+import {verifyGitHubMergeEvidence} from './merge-proof.mjs';
 
 export const STATUSES = ['To Do','Product Manager','Architect','Developer','Tester','Reviewer','Done'];
 export const PHASES = ['Intake','Discovery','Feature-Definition','PRD','Design','Test-Planning','Ready-for-Development','Orchestration','Development','Developer-Verification','Testing','Review','Remediation','Ready-for-Merge','Production','Complete','Needs-Information','Rejected'];
@@ -306,6 +308,7 @@ export class LinearAdapter {
       else if(from.status==='To Do')check(actor==='Orchestrator','only Orchestrator dispatches or updates a queued phase');
       else check(actor===from.status,'actor must match source owner');
       if(to.status==='Done'&&to['work-type']==='Feature')check(actor==='Product Manager'&&from.status==='To Do'&&to['lifecycle-phase']==='Complete'&&request.closure,'Feature closure requires Product Manager, Complete and gate evidence');
+      else if(to.status==='Done'){check(!request.closure,'closure evidence only applies to Feature closure');check(from.status==='Reviewer'&&actor==='Reviewer'&&to['lifecycle-phase']==='Complete','only Reviewer may close a non-Feature card with Complete phase');}
       else check(!request.closure,'closure evidence only applies to Feature closure');
     } else if(from.status==='To Do')check(['Orchestrator','Product Manager','Architect'].includes(actor),'actor cannot edit queued card');
     else if(from.status==='Done')check(actor==='Orchestrator','only Orchestrator administratively edits Done');
@@ -314,7 +317,7 @@ export class LinearAdapter {
   async validateDeliveryProof(request,target) {
     const delivery=request.delivery;check(object(delivery),'transition to Done requires a verified posmerge delivery proof');const current=await this.readItem(request['item-reference']);check(delivery.item===current.identifier,'delivery proof item does not match the transitioned issue');
     const receiptPath=await externalPath(this.repo,delivery.receipt,true),source=await readPlain(receiptPath);check(createHash('sha256').update(source).digest('hex')===delivery['receipt-sha256'],'delivery proof receipt digest mismatch');let receipt;try{receipt=JSON.parse(source);}catch{throw new Error('delivery proof receipt is not valid JSON');}
-    await validateSchema('ready-for-merge-receipt',receipt);check(receipt.result==='passed'&&receipt.kind==='clowder-ready-for-merge-receipt'&&receipt['delivery-scope-digest']===delivery['scope-digest'],'delivery proof is not a passed scope-bound Ready for Merge receipt');check(receipt['delivery-scope']?.included?.includes(delivery.item)&&receipt['delivery-scope']?.['pull-request']===receipt['pull-request']&&receipt['delivery-scope']?.['final-pull-request-head']===receipt['final-pull-request-head'],'delivery proof does not include the transitioned item');check(typeof delivery['receipt-comment']==='string'&&delivery['receipt-comment'].startsWith(`${receipt['pull-request']}#issuecomment-`),'delivery proof comment is not bound to the receipt pull request');
+    await validateSchema('ready-for-merge-receipt',receipt);check(receipt.result==='passed'&&receipt.kind==='clowder-ready-for-merge-receipt'&&receipt['delivery-scope-digest']===delivery['scope-digest'],'delivery proof is not a passed scope-bound Ready for Merge receipt');const binding=validateDeliveryBinding(receipt['delivery-scope']);check(binding.included.includes(delivery.item)&&binding['pull-request']===receipt['pull-request']&&binding['final-pull-request-head']===receipt['final-pull-request-head'],'delivery proof does not include the transitioned item');check(typeof delivery['receipt-comment']==='string'&&delivery['receipt-comment'].startsWith(`${receipt['pull-request']}#issuecomment-`),'delivery proof comment is not bound to the receipt pull request');const project=YAML.parse(await readPlain(path.join(this.repo,'.clowder/project.yaml')));await verifyGitHubMergeEvidence({repo:this.repo,config:{...project,linear:this.config},receipt,source,receiptComment:delivery['receipt-comment'],runCommand:this.runCommand});
   }
   async previewMetadata(issueId, desired={}, expected) {
     check(object(desired),'metadata preview requires an object');

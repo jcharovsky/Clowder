@@ -262,3 +262,35 @@ Impacto: una evidencia histórica semánticamente inválida puede eludir la prot
 ### NEXT_GATE
 
 Developer debe corregir D-005 con un guard de cero escrituras y una regresión para receipts históricos inconsistentes. Tester debe repetir el foco de F4 y confirmar que el caso adversarial falla cerrado. Reviewer queda bloqueado hasta ese retest.
+
+## Developer remediation handoff for D-005 and direct Done proof
+
+| Campo | Valor |
+| --- | --- |
+| STATUS | Remediado localmente. Pendiente de retest independiente del Tester. |
+| Head de implementación | Se registra en el commit de remediación. |
+| Alcance | Particiones de DeliveryScope y receipts históricos, guard directo de `Done`, verificación real del merge y charter descartable. |
+| Entorno | Fixtures locales y charter determinista. No se usaron `.env`, OAuth, servicios live ni UI. |
+
+### OUTPUTS
+
+- `scripts/delivery-scope-contract.mjs` centraliza la validación de IDs únicos y particiones disjuntas.
+- Los schemas aplican cardinalidad coherente entre `complete` y `partial`.
+- `validateScopeFile` rechaza un receipt histórico con el mismo ID en `included` y `deferred`.
+- `LinearAdapter.validateDeliveryProof` reutiliza la verificación de PR mergeado, comentario publicado, repositorio, review policy, merge commit y ancestry local.
+- Una tarjeta no-Feature solo puede pasar a `Done` desde `Reviewer` y con fase `Complete`.
+- El charter recorre los cinco estados de rol, rechaza `Done` sin proof y verifica cero escrituras antes de cancelar el residuo descartable.
+
+### EVIDENCE
+
+| Comando | Resultado observable |
+| --- | --- |
+| `node --test dev/tests/linear-adapter.test.mjs dev/tests/linear-closure.test.mjs dev/tests/linear-delivery-scope.test.mjs dev/tests/linear-delivery-reconciliation.test.mjs` | 89 pasaron, 0 fallaron. |
+| `node --test --test-name-pattern='disposable native charter' dev/tests/linear-integration.test.mjs` | 1 pasó, 0 fallaron. |
+| `git diff --check` y `node --check` de los módulos modificados | Pasaron. |
+
+La regresión histórica reproduce D-005 y falla cerrada antes de cualquier mutación. La regresión de transición directa a `Done` devuelve un PR no mergeado y conserva cero `save_issue` y `save_comment`.
+
+### NEXT_GATE
+
+Tester debe repetir el foco F4 y confirmar D-005 y el guard directo contra un head nuevo. Reviewer permanece bloqueado hasta ese resultado.

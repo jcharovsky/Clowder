@@ -6,6 +6,8 @@ import YAML from 'yaml';
 import {LinearAdapter,externalPath,readPlain,validateSchema} from './linear-adapter.mjs';
 import {prepareReceipt,publishReceipt} from './linear-receipt.mjs';
 import {enumerateLinearDescendants,validateScopeFile} from './delivery-scope.mjs';
+import {validateDeliveryBinding} from './delivery-scope-contract.mjs';
+import {verifyGitHubMergeEvidence} from './merge-proof.mjs';
 
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const check=(ok,message)=>{if(!ok)throw new Error(message);};
@@ -17,17 +19,6 @@ const commitHash=value=>typeof value==='string'&&/^[0-9a-f]{40}$/.test(value);
 const pullRequestPattern=/^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/([0-9]+)$/;
 const commentPattern=/^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/([0-9]+)#issuecomment-([0-9]+)$/;
 
-async function command(runCommand,commandName,args,repo){
-  const result=await runCommand(commandName,args,{cwd:repo,maxBuffer:1048576});
-  check(result&&typeof result.stdout==='string',`${commandName} command returned no output`);
-  return result;
-}
-
-async function jsonCommand(runCommand,args,repo){
-  const result=await command(runCommand,'gh',args,repo);
-  try{return JSON.parse(result.stdout);}catch{throw new Error('GitHub command returned invalid JSON');}
-}
-
 async function verifyMergeProof({repo,config,scope,scopeDigest,mergeReceipt,receiptComment,runCommand}){
   const receiptPath=await externalPath(repo,mergeReceipt,true),source=await readPlain(receiptPath),mergeDigest=hash(source);
   let receipt;try{receipt=JSON.parse(source);}catch{throw new Error('merge receipt is not valid JSON');}
@@ -37,17 +28,12 @@ async function verifyMergeProof({repo,config,scope,scopeDigest,mergeReceipt,rece
   check(receipt['pull-request']===scope.pullRequest,'merge receipt pull request does not match DeliveryScope');
   check(receipt['reviewed-code-head']===scope.reviewedCodeHead,'merge receipt reviewed head does not match DeliveryScope');
   check(receipt['delivery-scope-digest']===scopeDigest,'merge receipt DeliveryScope digest does not match the versioned artifact');
-  const binding=receipt['delivery-scope'];check(object(binding)&&binding.mode===scope.mode&&binding.feature===scope.feature&&idsEqual(binding.included,scope.included)&&idsEqual(binding.deferred,scope.deferred)&&binding['reviewed-code-head']===scope.reviewedCodeHead&&binding['pull-request']===scope.pullRequest&&binding['delivery-id']===scope.deliveryId,'merge receipt DeliveryScope binding is stale');
+  const binding=validateDeliveryBinding(receipt['delivery-scope'],'merge receipt DeliveryScope');check(binding.mode===scope.mode&&binding.feature===scope.feature&&idsEqual(binding.included,scope.included)&&idsEqual(binding.deferred,scope.deferred)&&binding['reviewed-code-head']===scope.reviewedCodeHead&&binding['pull-request']===scope.pullRequest&&binding['delivery-id']===scope.deliveryId,'merge receipt DeliveryScope binding is stale');
   check(commitHash(receipt['final-pull-request-head'])&&binding['final-pull-request-head']===receipt['final-pull-request-head'],'merge receipt final pull-request head is not bound');
   if(scope.finalPullRequestHead!==null)check(scope.finalPullRequestHead===receipt['final-pull-request-head'],'DeliveryScope final pull-request head does not match merge receipt');
   const pull=pullRequestPattern.exec(receipt['pull-request']),comment=commentPattern.exec(receiptComment);check(pull&&comment&&pull[1]===comment[1]&&pull[2]===comment[2],'published receipt comment does not belong to the merge pull request');
-  check(receipt.repository===config.github?.repository,'merge receipt repository does not match configured GitHub repository');
-  const requiredChecks=config.quality?.['required-checks']??[];check(Array.isArray(requiredChecks)&&requiredChecks.length>0&&requiredChecks.every(name=>receipt['required-checks']?.some(item=>item.name===name&&item.result==='passed')),'merge receipt is missing configured CI evidence');
-  const pr=await jsonCommand(runCommand,['pr','view',receipt['pull-request'],'--json','state,headRefOid,mergedAt,mergeCommit,reviewDecision'],repo);check(pr.state==='MERGED'&&typeof pr.mergedAt==='string'&&pr.mergedAt&&pr.headRefOid===receipt['final-pull-request-head'],'pull request is not merged at the verified final head');check(pr.reviewDecision!=='CHANGES_REQUESTED'&&(config.github?.['review-evidence']!=='github-approval'||pr.reviewDecision==='APPROVED'),'merged pull request review policy is not satisfied');const mergedCommit=pr.mergeCommit?.oid;check(commitHash(mergedCommit),'merged pull request has no verified merge commit');
-  const published=await jsonCommand(runCommand,['api',`repos/${comment[1]}/issues/comments/${comment[3]}`],repo);check(published.html_url===receiptComment&&published.issue_url===`https://api.github.com/repos/${comment[1]}/issues/${comment[2]}`&&published.body===source,'published merge receipt comment differs from the exact local receipt');
-  const generated=Date.parse(receipt['generated-at']),created=Date.parse(published.created_at),updated=Date.parse(published.updated_at),merged=Date.parse(pr.mergedAt);check([generated,created,updated,merged].every(Number.isFinite)&&generated<=created&&created<=updated&&updated<=merged,'merge receipt was not published unchanged before the merge');
-  const head=(await command(runCommand,'git',['-C',repo,'rev-parse','HEAD'],repo)).stdout.trim();check(commitHash(head),'current repository HEAD is not a full commit hash');const ancestor=await runCommand('git',['-C',repo,'merge-base','--is-ancestor',mergedCommit,head],{cwd:repo,maxBuffer:1048576}).then(()=>true,()=>false);check(ancestor,'merged commit is not integrated into the current repository HEAD');
-  return {receiptPath,source,receipt,mergeDigest,receiptComment,mergedCommit,currentHead:head};
+  const evidence=await verifyGitHubMergeEvidence({repo,config,receipt,source,receiptComment,runCommand});
+  return {receiptPath,source,receipt,mergeDigest,receiptComment,...evidence};
 }
 
 function transitionTarget(adapter,item){

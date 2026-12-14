@@ -106,7 +106,17 @@
         "final-pull-request-head": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
         "pull-request": {"type": "string", "pattern": "^https://github\\.com/[^/]+/[^/]+/pull/[0-9]+$"},
         "delivery-id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"}
-      }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"mode": {"const": "complete"}}},
+          "then": {"properties": {"deferred": {"type": "array", "maxItems": 0}}}
+        },
+        {
+          "if": {"properties": {"mode": {"const": "partial"}}},
+          "then": {"properties": {"deferred": {"type": "array", "minItems": 1}}}
+        }
+      ]
     },
     "tracker-provider": {
       "enum": [

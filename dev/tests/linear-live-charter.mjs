@@ -8,7 +8,7 @@ import {LinearPlanningAdapter} from '../../scripts/linear-planning.mjs';
 import {checkLinearHealth} from '../../scripts/linear-health.mjs';
 const snapshot=({id:_id,identifier:_identifier,...state})=>state;
 export async function runLinearCharter({repo,config,directory,callTool,runId='disposable-'+Date.now()}){
- const adapter=new LinearAdapter({repo,config,callTool}),planning=new LinearPlanningAdapter({repo,config,callTool});
+ let providerWrites=0;const observedCall=async request=>{if(['save_issue','save_comment'].includes(request.tool))providerWrites++;return callTool(request);};const adapter=new LinearAdapter({repo,config,callTool:observedCall}),planning=new LinearPlanningAdapter({repo,config,callTool});
  const scope=await adapter.discoverScope();
  if(!/^Clowder Disposable\b/.test(scope.project.name))throw Error('Live charter requires an explicitly disposable project named Clowder Disposable followed by its name.');
  const rawStatuses=await adapter.tool('list_issue_statuses',{team:scope.team.id});const statuses=Array.isArray(rawStatuses)?rawStatuses:rawStatuses.statuses;
@@ -27,9 +27,10 @@ export async function runLinearCharter({repo,config,directory,callTool,runId='di
   await change(feature,'edit','edit',{summary:'Clowder Disposable refined Feature'});
   await change(feature,'comment','comment',{},'Architect',{body:'Disposable verification uses CLOWDER_ROOT.'});
   await change(sub,'relationship','move',{parent:second.id});await change(sub,'relationship','restore',{parent:feature.id});
-  const handoffs=[['Product Manager','PRD'],['Architect','Design'],['Developer','Development'],['Tester','Testing'],['Reviewer','Review'],['Done','Complete']];
+  const handoffs=[['Product Manager','PRD'],['Architect','Design'],['Developer','Development'],['Tester','Testing'],['Reviewer','Review']];
   for(const [name,item] of [['sub',sub],['bug',bug]]){
    let actor='Orchestrator';for(const [status,phase] of handoffs){const before=await adapter.readItem(item.id),labels=before.labels.filter(id=>!Object.values(scope.phases).some(p=>p.id===id));labels.push(scope.phases[phase].id);await change(item,'transition',name+'-'+status.replaceAll(' ','-'),{status,'lifecycle-phase':phase,labels:labels.sort()},actor);actor=status;}
+   const before=await adapter.readItem(item.id),labels=before.labels.filter(id=>!Object.values(scope.phases).some(p=>p.id===id));labels.push(scope.phases.Complete.id);const writes=providerWrites;const request={...base('transition',name+'-Done-without-proof',item.id,before,{...before,status:'Done','lifecycle-phase':'Complete',labels:labels.sort()},'Reviewer')};try{await adapter.mutate(request,{receiptPath:file(name+'-Done-without-proof')});throw Error('direct Done transition without a merged delivery proof was accepted');}catch(e){if(e.message==='direct Done transition without a merged delivery proof was accepted')throw e;}if(providerWrites!==writes)throw Error('Done proof guard wrote to Linear before rejecting');
   }
   const read=await adapter.readItem(feature.identifier);if(read.id!==feature.id)throw Error('Native public identity failed to round-trip.');
  }catch(e){error=e;}
@@ -44,7 +45,7 @@ export async function runLinearCharter({repo,config,directory,callTool,runId='di
   }
   if(created.some(i=>!cleanup.some(c=>c.id===i.id)))throw Error('Cleanup did not recover every known disposable issue.');
  }catch(e){error??=e;}
- const report={kind:'clowder-disposable-linear-charter',result:error?'failed':'passed',project:scope.project.id,team:scope.team.id,milestone:milestone??null,receipts,cleanup,'feature-closure':'Offline contract verified separately. Live closure requires a merged approved pull request.','retained-residue':milestone?'Native milestone retained because deletion is unavailable.':'No known milestone.'};
+ const report={kind:'clowder-disposable-linear-charter',result:error?'failed':'passed',project:scope.project.id,team:scope.team.id,milestone:milestone??null,receipts,cleanup,'done-guard':'Direct Done transitions without a verified merged delivery proof were rejected before provider writes.','feature-closure':'Offline contract verified separately. Live closure requires a merged approved pull request.','retained-residue':milestone?'Native milestone retained because deletion is unavailable.':'No known milestone.'};
  await durableJSON(reportPath,report,true);if(error)throw Error(`Disposable native charter failed. Inspect identity-only evidence at ${reportPath}.`);return report;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

@@ -54,3 +54,9 @@ test('previous delivery evidence verifies the actual passed receipt, digest, and
   await fs.writeFile(path.join(directory,'receipt.json'),JSON.stringify({...receipt,result:'failed'})+'\n');
   await assert.rejects(validateScopeFile(scopeFile,context),/receipt digest is stale/);
 });
+
+test('historical partial evidence rejects an issue listed as both included and deferred',async t=>{
+  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'clowder-delivery-overlap-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+  const receipt={'schema-version':1,kind:'clowder-ready-for-merge-receipt',result:'passed','reviewed-code-head':head,'final-pull-request-head':'b'.repeat(40),'pull-request':pullRequest,'tracker-provider':'linear','tracker-id':'LIN-1','delivery-scope-digest':'c'.repeat(64),'delivery-scope':{mode:'partial',feature:'LIN-1',included:['LIN-1'],deferred:['LIN-1'],'reviewed-code-head':head,'final-pull-request-head':'b'.repeat(40),'pull-request':pullRequest,'delivery-id':'prior-overlap'}};
+  const source=JSON.stringify(receipt)+'\n',receiptPath=path.join(directory,'receipt.json');await fs.writeFile(receiptPath,source);const scope=complete();scope.evidence[0]={id:'LIN-1',implemented:true,tested:true,'previously-verified':{head,receipt:'receipt.json','receipt-sha256':createHash('sha256').update(source).digest('hex'),'receipt-comment':`${pullRequest}#issuecomment-42`},ci:{status:'passed',head}};const scopeFile=path.join(directory,'DELIVERY_SCOPE.json');await fs.writeFile(scopeFile,JSON.stringify(scope)+'\n');await assert.rejects(validateScopeFile(scopeFile,context),/included and deferred IDs overlap/);
+});

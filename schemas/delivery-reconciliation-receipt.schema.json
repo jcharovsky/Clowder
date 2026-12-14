@@ -65,5 +65,15 @@
       }
     },
     "generated-at": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"}
-  }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"mode": {"const": "complete"}}},
+      "then": {"properties": {"deferred": {"type": "array", "maxItems": 0}}}
+    },
+    {
+      "if": {"properties": {"mode": {"const": "partial"}}},
+      "then": {"properties": {"deferred": {"type": "array", "minItems": 1}}}
+    }
+  ]
 }

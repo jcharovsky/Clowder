@@ -154,7 +154,7 @@ This is a recoverable serial transaction. MCP does not provide compare-and-swap.
 
 ## Feature closure
 
-Only the Product Manager closes a queued Feature to `Done` with phase `Complete`. A Feature may have no descendants. Every native Subfeature and Bug must be `Done` and `Complete`, with valid type, project, team, milestone, and parent relationships. Bugs cannot have decomposition children.
+Only the Product Manager closes a queued Feature to `Done` with phase `Complete`. A non-Feature card can reach `Done` only from `Reviewer`, with phase `Complete`, and only after the same verified merged-delivery proof is checked. The adapter verifies the actual GitHub PR, published receipt comment, configured repository and review policy, merge commit and local ancestry before any provider write. A Feature may have no descendants. Every native Subfeature and Bug must be `Done` and `Complete`, with valid type, project, team, milestone and parent relationships. Bugs cannot have decomposition children.
 
 Closure enumerates each native `parentId` relationship with `includeArchived: true`, without project or team filters that could hide invalid descendants. It requests only `id`, `uuid`, `teamId`, `projectId`, `projectMilestone`, and `parentId`, drains every page, and independently rereads those fields for each actual child. Public and UUID parent references must bind the same verified parent identity. Identity, scope, milestone, or relationship drift, repeated cursors, duplicate identities, cycles, and invalid graph shape fail before closure writes. The traversal follows the bounded native tree, allowing direct Bugs and nested Subfeatures, with an explicit child-presence check at every Bug.
 
