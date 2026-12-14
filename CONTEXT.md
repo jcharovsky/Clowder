@@ -16,23 +16,23 @@ A grouping of Features within the planning scope. An Epic has no independent Fea
 
 ## Feature
 
-An independently shippable product outcome. It owns the PRD, Technical Design, Test Plan, branch, worktree, and pull request. Its identity includes the tracker provider and public item identifier.
+An independently shippable product outcome. It owns the PRD, Technical Design, Test Plan, branch, worktree, and delivery pull requests. Its identity includes the tracker provider and public item identifier.
 
 ## Subfeature
 
-A bounded technical or product part of a Feature. It shares the Feature branch, worktree, and pull request, and is not independently released.
+A bounded technical or product part of a Feature. It shares the Feature branch, worktree, and delivery pull requests.
 
 ## Bug
 
-A defect attached to the smallest relevant Subfeature. A Bug is never directly attached to a Feature.
+A defect attached to the smallest relevant Subfeature in Jira, or to the Feature or Subfeature that owns it in Linear.
 
 ## Decomposition Parent
 
-The single parent that expresses logical decomposition. Jira uses its custom Child Link. Linear uses native issue parents for Feature → Subfeature → Bug. A Linear Feature belongs to an Epic milestone and has no issue parent.
+The single parent that expresses logical decomposition. Jira uses its custom Child Link. Linear uses native issue parents up to the configured maximum depth. Each Linear Feature is a root and can belong to an Epic milestone under the configured milestone policy.
 
 ## Native Parent
 
-For Jira, the Parent field assigns each Epic, Feature, Subfeature, or Bug directly to its Stage. For Linear, an issue's native parent assigns a Subfeature to a Feature or a Bug to a Subfeature.
+For Jira, the Parent field assigns each Epic, Feature, Subfeature, or Bug directly to its Stage. In Linear, a Subfeature or Bug has one native parent of type Feature or Subfeature.
 
 ## Child Link
 

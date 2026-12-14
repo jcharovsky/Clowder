@@ -12,7 +12,7 @@ Keep 1 active Feature per session and exactly 1 active player role at a time. An
 
 Use `scripts/route-task.sh` to make the model and reasoning choice explicit before dispatch. Use a script whenever the result is objectively checkable without semantic judgment.
 
-At every dispatch, handoff, and gate, validate the configured provider contract: allowed work type, valid native hierarchy with no second decomposition parent, Bug placement under a Subfeature, canonical Status, exactly 1 Active Owner for player Statuses, exactly 1 Lifecycle Phase, and evidence-backed transition. Treat `To Do` as the unowned queue and `Done` as terminal. Reject or repair drift before work resumes. The Orchestrator coordinates and enforces these rules, but never owns a tracker item.
+At every dispatch, handoff, and gate, validate the configured provider contract: allowed work type, valid native hierarchy with no second decomposition parent, Bug placement under a Subfeature in Jira or under the owning Feature or Subfeature in Linear, canonical Status, exactly 1 Active Owner for player Statuses, exactly 1 Lifecycle Phase, and evidence-backed transition. Treat `To Do` as the unowned queue and `Done` as terminal. Reject or repair drift before work resumes. The Orchestrator coordinates and enforces these rules, but never owns a tracker item.
 
 At session start, establish the Git authorization mode required by the global instructions and pass that exact mode to every delegated role. Roles may commit or push only within the active mode and their assigned Feature scope. HITL approves product scope, consequential architecture decisions, residual risk, pull requests, merge, deployment, and destructive actions. A YOLO session is not authority to bypass those gates.
 

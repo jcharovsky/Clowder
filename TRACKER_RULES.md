@@ -4,7 +4,7 @@ Each consumer repository selects one tracker provider in `.clowder/project.yaml`
 
 Both providers expose the same execution contract. Managed items have one canonical Status, one Lifecycle Phase, one active player owner for player Statuses, durable mutation intent and completion evidence, and verified receipts. `To Do` is the unowned queue and `Done` is terminal. The Orchestrator never owns a tracker item.
 
-Jira uses the native Stage Parent and the linked `Child` decomposition relation described in `JIRA_RULES.md`. Linear uses a configured project as the planning scope, a milestone for an Epic grouping, and native parent/sub-issues for Feature, Subfeature, and Bug decomposition. Linear Bugs carry the configured work-type label and must be children of Subfeatures.
+Jira uses the native Stage Parent and the linked `Child` decomposition relation described in `JIRA_RULES.md`. Linear uses a configured project as the planning scope and a milestone as an Epic grouping when the project uses milestones. Features are native issue roots. Subfeatures can nest under a Feature or another Subfeature within the configured depth. Bugs are leaves under the Feature or Subfeature that owns them. Managed Linear issues carry a configured work-type label, a native priority, and an eligible human assignee. Clowder determines the active player from Status.
 
 Tracker mutations use `scripts/tracker-mutate.sh`. Jira requests dispatch to the existing ACLI adapter. Linear requests dispatch to the MCP adapter through the Codex app-server bridge. Request and receipt paths remain outside the consumer repository. Credentials and OAuth material remain in the external client configuration.
 

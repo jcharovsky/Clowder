@@ -15,4 +15,4 @@ Use this skill for the Tester role or an independent verification request.
 4. Compare observations to acceptance outcomes. Completion means each outcome is marked pass, fail, blocked, or not applicable with evidence and limitations.
 5. Return the Clowder completion record. Completion means every defect has severity, reproduction, evidence, owner, and required disposition.
 
-Do not edit product code, silently repair a failure, or treat Developer evidence as independent proof. You may create a Bug only under a Subfeature and transition cards you own under `TRACKER_RULES.md` and the configured provider rules.
+Do not edit product code, silently repair a failure, or treat Developer evidence as independent proof. Create a Bug under a Subfeature in Jira or the owning Feature or Subfeature in Linear. Transition cards you own under `TRACKER_RULES.md` and the configured provider rules.

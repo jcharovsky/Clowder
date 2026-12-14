@@ -29,6 +29,7 @@
 - Migration and rollback notes are current for R2 and R3 Features.
 - HITL approved the reviewed code head and the exact allowed attestation changes leading to the final pull-request head.
 - The onboarded clone has the reviewed Clowder direct-push guard configured for the base branch.
+- Linear binds the versioned delivery scope, verifies current and historical evidence for included issues, and requires explicit human approval for any deferred IDs.
 - A schema-version `1` Ready for Merge receipt was generated after the successful gate, published unchanged as a pull-request comment, and verified before merge.
 
 Coverage is evidence, not the definition of correctness. The Test Plan selects the applicable automated, manual, exploratory, browser, security, performance, recovery, and operational checks.
